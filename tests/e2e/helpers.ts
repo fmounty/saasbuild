@@ -120,3 +120,14 @@ export async function seedDrafts(slug: string, prTitle: string) {
     { workspace_id: ws.id, pull_request_id: pr.id, audience: "engineer", body_md: "Adds a `theme` setting." },
   ]));
 }
+
+/** Add an existing user to a workspace with a role (service role, like an accepted invite). */
+export async function addMember(slug: string, email: string, role: "viewer" | "editor") {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const { data: ws } = await db.from("workspaces").select("id").eq("slug", slug).single();
+  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const user = data.users.find((u) => u.email === email);
+  if (!ws || !user) throw new Error("workspace or user not found");
+  const { error } = await db.from("memberships").insert({ workspace_id: ws.id, user_id: user.id, role });
+  if (error) throw error;
+}

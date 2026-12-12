@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 import { Pressable } from "@/components/motion/Pressable";
 import type { FormState } from "@/lib/auth/form-state";
 
@@ -76,6 +76,29 @@ export function Field({ label, name, hint, className, required, ...input }: Fiel
         className={`min-h-11 rounded-[var(--r-sm)] border border-line bg-bg px-3 ${className ?? ""}`}
         {...input}
       />
+      {hint && <p id={hintId} className="text-sm text-muted">{hint}</p>}
+    </div>
+  );
+}
+
+/** Multi-line twin of <Field>: same label, "(required)", hint and error wiring (A11Y-04). */
+export function TextAreaField({ label, name, hint, required, textareaRef, className, ...rest }:
+  TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; name: string; hint?: ReactNode; textareaRef?: Ref<HTMLTextAreaElement> }) {
+  const scope = useContext(ScopeCtx);
+  const id = useId();
+  const hintId = useId();
+  const st = scope?.state;
+  const fieldError = st?.status === "error" && st.field === name;
+  const formError = isError(st) && !(st?.status === "error" && st.field);
+  const describedBy = [hint ? hintId : null, fieldError || formError ? scope?.errorId : null].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="font-medium">
+        {label}
+        {required && <span className="font-normal text-muted"> (required)</span>}
+      </label>
+      <textarea ref={textareaRef} id={id} name={name} required={required} aria-invalid={fieldError || undefined}
+        aria-describedby={describedBy} className={`rounded-[var(--r-sm)] border border-line bg-bg p-3 ${className ?? ""}`} {...rest} />
       {hint && <p id={hintId} className="text-sm text-muted">{hint}</p>}
     </div>
   );

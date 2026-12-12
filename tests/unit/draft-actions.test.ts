@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const DRAFT = "5b0e5d1c-9a3e-4c7b-8f00-000000000001";
 const st = {
   limitOk: true,
+  wsLimitOk: true,
   draft: { id: DRAFT, workspace_id: "ws-1", status: "draft" } as null | { id: string; workspace_id: string; status: string },
   role: "editor" as "viewer" | "editor" | "owner",
   updatedRows: [{ id: DRAFT }] as { id: string }[],
@@ -26,14 +27,17 @@ const supabase = {
 };
 vi.mock("@/lib/auth/guards", () => ({
   requireUser: async () => ({ userId: "u1", supabase }),
-  requireMembership: async () => {
-    st.calls.push("membership");
+  requireMembership: async (ws: string, role: string) => {
+    st.calls.push(`membership:${ws}:${role}`);
     if (st.role === "viewer") throw new AuthzError("forbidden");
     return { role: st.role };
   },
 }));
 vi.mock("@/lib/security/ratelimit", () => ({
-  limit: async () => { st.calls.push("limit"); return { success: st.limitOk, reset: Date.now() + 1000 }; },
+  limit: async (bucket: string, key: string) => {
+    st.calls.push(`limit:${bucket}:${key}`);
+    return { success: bucket === "app:workspace" ? st.wsLimitOk : st.limitOk, reset: Date.now() + 1000 };
+  },
   retryAfterSeconds: () => 1,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -43,14 +47,15 @@ const fd = (o: Record<string, string>) => { const f = new FormData(); for (const
 const idle = { status: "idle" } as const;
 
 beforeEach(() => Object.assign(st, {
-  limitOk: true, draft: { id: DRAFT, workspace_id: "ws-1", status: "draft" }, role: "editor",
+  limitOk: true, wsLimitOk: true, draft: { id: DRAFT, workspace_id: "ws-1", status: "draft" }, role: "editor",
   updatedRows: [{ id: DRAFT }], rpcError: null, calls: [],
 }));
 
 describe("saveDraft", () => {
   it("saves for an editor: validate → limit → load (RLS) → membership → update", async () => {
     expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "Dark mode is here." }))).toEqual({ status: "ok", message: "Draft saved." });
-    expect(st.calls).toEqual(["limit", "load", "membership", "update"]);
+    // the workspace id comes from the RLS-loaded row, never from the request; the role required is editor
+    expect(st.calls).toEqual(["limit:app:user:u1", "load", "membership:ws-1:editor", "limit:app:workspace:ws-1", "update"]);
   });
   it("rejects empty, too-long or badly-addressed input before touching anything", async () => {
     expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "   " }))).toMatchObject({ status: "error", field: "body" });
@@ -66,20 +71,25 @@ describe("saveDraft", () => {
   it("a draft the user can't see (RLS) looks the same as one that doesn't exist", async () => {
     st.draft = null;
     expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "x" }))).toMatchObject({ message: expect.stringMatching(/doesn't exist or you can't see it/) });
-    expect(st.calls).not.toContain("membership");
+    expect(st.calls.some((c) => c.startsWith("membership"))).toBe(false);
   });
   it("approved drafts are frozen", async () => {
     st.draft = { id: DRAFT, workspace_id: "ws-1", status: "approved" };
     expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "x" }))).toMatchObject({ status: "error", message: expect.stringMatching(/already been approved/) });
   });
-  it("a silent 0-row update (2FA not finished) is reported, never shown as 'Saved' (LOG-23, SEC-48)", async () => {
+  it("a silent 0-row update (e.g. approved a moment ago) is reported, never shown as 'Saved' (SEC-48)", async () => {
     st.updatedRows = [];
     expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "x" }))).toMatchObject({ status: "error", message: expect.stringMatching(/weren't saved/) });
   });
   it("rate-limited (SEC-16)", async () => {
     st.limitOk = false;
     expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "x" }))).toMatchObject({ status: "busy" });
-    expect(st.calls).toEqual(["limit"]);
+    expect(st.calls).toEqual(["limit:app:user:u1"]);
+  });
+  it("per-workspace limit (SEC-16, 600/min) stops the write", async () => {
+    st.wsLimitOk = false;
+    expect(await saveDraft(idle, fd({ draftId: DRAFT, body: "x" }))).toMatchObject({ status: "busy" });
+    expect(st.calls).not.toContain("update");
   });
 });
 

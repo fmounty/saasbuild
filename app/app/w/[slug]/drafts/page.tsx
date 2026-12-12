@@ -31,18 +31,20 @@ export default async function DraftsPage({ params }: { params: Promise<{ slug: s
   const m = await requirePageMembership(path, ws.id);
   const canEdit = roleAtLeast(m.role, "editor");
 
-  const { data, error } = await s.supabase
-    .from("drafts")
-    .select("id, audience, body_md, status, approved_at, pull_requests(number, title, html_url, merged_at)")
-    .eq("workspace_id", ws.id)
-    .order("created_at", { ascending: false })
-    .limit(100)
-    .returns<Row[]>();
-  if (error) throw new Error("Couldn't load drafts"); // SEC-48: never show an empty list for a failed query
-  const rows = data ?? [];
-  const pending = rows.filter((r) => r.status === "draft");
-  const approved = rows.filter((r) => r.status === "approved");
-  const discardedCount = rows.filter((r) => r.status === "discarded").length;
+  // Separate queries per status, so a pile of old approved/discarded drafts can never push pending ones off the page.
+  const cols = "id, audience, body_md, status, approved_at, pull_requests(number, title, html_url, merged_at)";
+  const [pendingQ, approvedQ, discardedQ] = await Promise.all([
+    s.supabase.from("drafts").select(cols).eq("workspace_id", ws.id).eq("status", "draft")
+      .order("created_at", { ascending: true }).limit(200).returns<Row[]>(),
+    s.supabase.from("drafts").select(cols).eq("workspace_id", ws.id).eq("status", "approved")
+      .order("approved_at", { ascending: false }).limit(50).returns<Row[]>(),
+    s.supabase.from("drafts").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).eq("status", "discarded"),
+  ]);
+  // SEC-48: never show an empty list for a failed query
+  if (pendingQ.error || approvedQ.error || discardedQ.error) throw new Error("Couldn't load drafts");
+  const pending = pendingQ.data ?? [];
+  const approved = approvedQ.data ?? [];
+  const discardedCount = discardedQ.count ?? 0;
 
   const prLabel = (r: Row) => (r.pull_requests ? `#${r.pull_requests.number} ${r.pull_requests.title}` : "Pull request");
 
@@ -63,7 +65,8 @@ export default async function DraftsPage({ params }: { params: Promise<{ slug: s
       </div>
 
       <section aria-labelledby="pending-h" className="flex flex-col gap-4">
-        <h2 id="pending-h" className="text-xl font-semibold">Waiting for review ({pending.length})</h2>
+        <h2 id="pending-h" tabIndex={-1} className="text-xl font-semibold">Waiting for review ({pending.length})</h2>
+        <p id="drafts-status" role="status" className="sr-only" />
         {pending.length === 0 ? (
           <p className="rounded-[var(--r-lg)] bg-surface p-6 text-muted">
             No drafts are waiting. Once GitHub is connected, a draft will appear here for each merged pull request.
@@ -96,7 +99,7 @@ export default async function DraftsPage({ params }: { params: Promise<{ slug: s
       </section>
 
       <section aria-labelledby="approved-h" className="flex flex-col gap-4">
-        <h2 id="approved-h" className="text-xl font-semibold">Approved ({approved.length})</h2>
+        <h2 id="approved-h" className="text-xl font-semibold">Approved{approved.length === 50 ? " (latest 50)" : ` (${approved.length})`}</h2>
         {approved.length === 0 ? (
           <p className="text-muted">Nothing approved yet.</p>
         ) : (

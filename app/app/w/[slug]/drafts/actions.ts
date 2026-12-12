@@ -22,8 +22,9 @@ const ActInput = z.strictObject({ draftId: Id });
 
 type Draft = { id: string; workspace_id: string; status: "draft" | "approved" | "discarded" };
 
-async function loadEditableDraft(draftId: string): Promise<{ draft: Draft; session: Awaited<ReturnType<typeof requireUser>> } | FormState> {
-  const session = await requireUser();
+type Session = Awaited<ReturnType<typeof requireUser>>;
+
+async function loadEditableDraft(session: Session, draftId: string): Promise<{ draft: Draft } | FormState> {
   const { data: draft, error } = await session.supabase
     .from("drafts")
     .select("id, workspace_id, status")
@@ -38,7 +39,9 @@ async function loadEditableDraft(draftId: string): Promise<{ draft: Draft; sessi
     throw e;
   }
   if (draft.status !== "draft") return fail("This draft has already been approved or discarded, so it can't be changed.");
-  return { draft, session };
+  const ws = await limit("app:workspace", draft.workspace_id); // SEC-16: 600/min per workspace
+  if (!ws.success) return busy(retryAfterSeconds(ws));
+  return { draft };
 }
 
 const limited = async (userId: string) => {
@@ -53,17 +56,17 @@ export async function saveDraft(_prev: FormState, formData: FormData): Promise<F
   const tooFast = await limited(s.userId);
   if (tooFast) return tooFast;
 
-  const loaded = await loadEditableDraft(parsed.data.draftId);
+  const loaded = await loadEditableDraft(s, parsed.data.draftId);
   if ("status" in loaded) return loaded;
 
-  // RLS can turn an update into a silent 0-row no-op (e.g. 2FA not finished). Ask for the row back and check.
-  const { data, error } = await loaded.session.supabase
+  // RLS can turn an update into a silent 0-row no-op (e.g. someone approved it a moment ago). Ask for the row back.
+  const { data, error } = await s.supabase
     .from("drafts")
     .update({ body_md: parsed.data.body })
     .eq("id", parsed.data.draftId)
     .select("id");
   if (error) return fail("Couldn't save the draft. Please try again.");
-  if (!data?.length) return fail("Your changes weren't saved. Finish signing in with two-factor authentication and try again.");
+  if (!data?.length) return fail("Your changes weren't saved. The draft may have just been approved or discarded. Reload the page to check.");
   revalidatePath("/app/w/[slug]/drafts", "page");
   return { status: "ok", message: "Draft saved." };
 }
@@ -75,10 +78,10 @@ async function runRpc(name: "approve_draft" | "discard_draft", formData: FormDat
   const tooFast = await limited(s.userId);
   if (tooFast) return tooFast;
 
-  const loaded = await loadEditableDraft(parsed.data.draftId);
+  const loaded = await loadEditableDraft(s, parsed.data.draftId);
   if ("status" in loaded) return loaded;
 
-  const { error } = await loaded.session.supabase.rpc(name, { p_draft_id: parsed.data.draftId });
+  const { error } = await s.supabase.rpc(name, { p_draft_id: parsed.data.draftId });
   if (error) {
     if (error.code === "42501" && error.message?.includes("mfa")) return fail("Finish signing in with two-factor authentication first.");
     if (error.code === "42501") return fail("This draft can't be changed any more. Reload the page to see its current state.");
