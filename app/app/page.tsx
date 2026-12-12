@@ -10,12 +10,14 @@ export default async function AppHome({ searchParams }: { searchParams: Promise<
   const s = await requirePageUser("/app");
   const sp = await searchParams;
   // RLS returns only this user's memberships (SEC-33/34).
-  const { data } = await s.supabase
+  const { data, error } = await s.supabase
     .from("memberships")
     .select("role, workspaces(name, slug)")
     .eq("user_id", s.userId)
     .order("created_at", { ascending: true })
     .returns<Row[]>();
+  // SEC-48: a failed query must not masquerade as "you have no workspaces".
+  if (error) throw new Error("Couldn't load workspaces");
   const workspaces = (data ?? []).filter((r) => r.workspaces);
 
   return (

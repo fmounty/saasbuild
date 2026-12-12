@@ -33,6 +33,9 @@ export const LIMITS = {
   "sensitive:user": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: password change, 2FA changes, new recovery codes
   "workspace:create": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: own bucket so it can't block 2FA enrolment (LOG-31)
   "subscribe:ip": { limit: 5, window: "1 h", failClosed: true }, // SEC-19
+  "webhook:ip": { limit: 600, window: "1 m", failClosed: false }, // SEC-10: per IP, before the signature check
+  "webhook:github": { limit: 1000, window: "1 m", failClosed: false }, // SEC-20
+  "ai:workspace": { limit: 10, window: "1 m", failClosed: true }, // SEC-17
 } as const satisfies Record<string, Spec>;
 
 export type LimitName = keyof typeof LIMITS;

@@ -7,7 +7,9 @@
 | Data | Examples | Class | Role | Where | Retention |
 |---|---|---|---|---|---|
 | Account | email, name, password hash (Supabase), MFA factors, recovery-code hashes | Confidential | Controller | Supabase London | Life of account + 30 days |
-| Workspace content | PR titles/bodies/labels, drafts, releases | Confidential (customer IP) | Processor | Supabase London | Life of workspace + 30 days |
+| Workspace content | PR titles/bodies/labels, PR URL, drafts, releases | Confidential (customer IP) | Processor | Supabase London | Life of workspace + 30 days |
+| PR author | GitHub username of the PR author (`pull_requests.author_login`), GitHub account login of the installation | Personal (pseudonymous) | Processor | Supabase London | Life of workspace + 30 days |
+| Webhook deliveries | GitHub delivery id, event name, received time (`webhook_deliveries`) — no personal data | Internal | Controller | Supabase London | 30 days (`private.purge_webhook_deliveries()`, scheduled daily) |
 | Subscribers | changelog subscriber emails, consent records | Personal | Processor | Supabase London | Until unsubscribe + 30 days (consent record kept 3 years as evidence) |
 | Billing | plan, Paddle IDs, invoice links | Confidential | Controller (Paddle holds card data) | Supabase + Paddle | 6 years (UK tax records) |
 | Security logs | audit_log, rate-limit events, hashed IPs | Internal | Controller | Supabase / Upstash | 12 months (audit) / 24 hours (rate-limit keys) |
