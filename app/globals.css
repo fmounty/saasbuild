@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+/* Design tokens: DESIGN_SPEC.md §3, §5, §6. Contrast pairs checked ≥ 4.5:1 (A11Y-02). */
+:root {
+  --bg: #ffffff;
+  --surface: #f6f6f7;
+  --fg: #16161a;          /* on --bg: 17.6:1 */
+  --fg-muted: #55555f;    /* on --bg: 7.3:1 */
+  --line: #d4d4d8;
+  --accent: #3b3bd8;      /* on --bg: 7.0:1; white on accent: 7.0:1 */
+  --accent-fg: #ffffff;
+  --danger: #b42318;      /* on --bg: 6.0:1 */
+  --success: #1a7f37;     /* on --bg: 5.1:1 */
+  --focus: #3b3bd8;
+
+  /* Outer radius scale; inner radii are derived (see lib/design/radius.ts) */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px;
+
+  --e1: 0 1px 2px rgb(0 0 0 / .06);
+  --e2: 0 2px 8px rgb(0 0 0 / .08);
+  --e3: 0 8px 24px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .08);
+  --e4: 0 24px 64px rgb(0 0 0 / .18), 0 8px 16px rgb(0 0 0 / .10);
+  --scrim: rgb(0 0 0 / .32);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e0e11;
+    --surface: #18181c;
+    --fg: #ededf0;        /* on --bg: 16.2:1 */
+    --fg-muted: #a1a1aa;  /* on --bg: 7.6:1 */
+    --line: #2e2e35;
+    --accent: #9a9cff;    /* on --bg: 7.9:1 */
+    --accent-fg: #0e0e11;
+    --danger: #ff8a80;
+    --success: #6fdc8c;
+    --focus: #9a9cff;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* A11Y-06: always-visible keyboard focus */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -100px;
+  padding: .5rem 1rem;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: var(--r-sm);
+  z-index: 100;
+}
+.skip-link:focus { top: 1rem; }
+
+/* Concentric nesting helper (DESIGN_SPEC §5) */
+.nest {
+  border-radius: var(--r-outer);
+  padding: var(--pad);
+  border: var(--bw, 0px) solid var(--line);
+}
+.nest > .inner {
+  border-radius: max(calc(var(--r-outer) - var(--pad) - var(--bw, 0px)), calc(var(--r-outer) / 2));
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
