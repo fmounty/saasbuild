@@ -70,6 +70,11 @@ describe("Sentry span scrubber (DAT-06, streamed traces)", () => {
       "custom.page": { value: "/s/acme?subscriber=Jo+Bloggs", unit: "" },
       "custom.list": ["/a?x=1", { value: "/b?y=2" }],
       "gen_ai.usage.input_tokens": 812,
+      "gen_ai.system.message": "You write release notes",
+      "gen_ai.response.tool_calls": "[…]",
+      "gen_ai.embeddings.input": "secret text",
+      "gen_ai.operation.name": "chat",
+      "url.fragment": "access_token=abc",
       "http.route": "/auth/confirm",
       "http.response.status_code": 200,
       "db.statement": "select * from profiles where email = 'jo@example.com'",
@@ -80,7 +85,8 @@ describe("Sentry span scrubber (DAT-06, streamed traces)", () => {
 
   it("drops sensitive attributes entirely", () => {
     for (const k of ["http.request.header.cookie", "http.request.header.authorization", "url.query", "client.address", "user.email",
-      "user.id", "user.roles", "enduser.id", "db.statement", "gen_ai.prompt", "gen_ai.response.text"])
+      "user.id", "user.roles", "enduser.id", "db.statement", "gen_ai.prompt", "gen_ai.response.text",
+      "gen_ai.system.message", "gen_ai.response.tool_calls", "gen_ai.embeddings.input", "url.fragment"])
       expect(out.attributes).not.toHaveProperty(k);
   });
   it("scrubs values of the remaining attributes and the span name", () => {
@@ -93,6 +99,7 @@ describe("Sentry span scrubber (DAT-06, streamed traces)", () => {
     expect(out.attributes["custom.page"]).toEqual({ value: "/s/acme?[filtered]", unit: "" }); // AttributeObject
     expect(out.attributes["custom.list"]).toEqual(["/a?[filtered]", { value: "/b?[filtered]" }]);
     expect(out.attributes["gen_ai.usage.input_tokens"]).toBe(812); // cost metric kept (SEC-52)
+    expect(out.attributes["gen_ai.operation.name"]).toBe("chat"); // allow-listed metadata
     expect(out.attributes["http.route"]).toBe("/auth/confirm");
     expect(out.attributes["http.response.status_code"]).toBe(200);
   });

@@ -56,7 +56,11 @@ export function scrubEvent<E extends object>(event: E): E {
  * - every other string, and the span name, loses its whole query string and fragment, then is pattern-scrubbed
  * - if scrubbing throws, a stripped-down span is returned (Sentry would otherwise send the original: fail closed)
  */
-const SENSITIVE_ATTR = /(cookie|authorization|password|secret|token(?!s\b)|apikey|api_key|^user\.|\.user\.|^enduser\.|client\.address|client_ip|ip_address|url\.query|http\.query|query_string|forwarded|x-real-ip|turnstile|loadtest|request\.body|response\.body|db\.statement|db\.query\.(text|parameter)|gen_ai\.(prompt|completion|input|output|request\.messages|response\.(text|messages)|system_instructions|tool\.(input|output|call))|messages)/i;
+const SENSITIVE_ATTR = /(cookie|authorization|password|secret|token(?!s\b)|apikey|api_key|^user\.|\.user\.|^enduser\.|client\.address|client_ip|ip_address|url\.query|http\.query|query_string|forwarded|x-real-ip|turnstile|loadtest|request\.body|response\.body|db\.statement|db\.query\.(text|parameter)|url\.fragment|messages)/i;
+
+/** gen_ai.* is allow-listed (SEC-53): only metadata and cost metrics survive; any content attribute is dropped. */
+const GEN_AI_ALLOWED = /^gen_ai\.(system|operation\.name|request\.(model|max_tokens|temperature|top_p)|response\.(model|id|finish_reasons)|usage\.[a-z_]+)$/;
+const isBlockedGenAi = (k: string) => k.startsWith("gen_ai.") && !GEN_AI_ALLOWED.test(k);
 
 /** Remove whole query strings and fragments from URLs/paths in free text (keeps the path for debugging). */
 export function stripQuery(s: string): string {
@@ -81,7 +85,7 @@ export function scrubAttributes<A extends Record<string, unknown> | undefined>(a
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(attrs)) {
     const last = k.split(".").pop() ?? k;
-    if (SENSITIVE_ATTR.test(k) || DROP_KEYS.test(last)) continue;
+    if (isBlockedGenAi(k) || SENSITIVE_ATTR.test(k) || DROP_KEYS.test(last)) continue;
     out[k] = scrubAttrValue(v);
   }
   return out as A;
