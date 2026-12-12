@@ -1,6 +1,11 @@
 /** Workspace URL slugs. Mirrors the DB check: ^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$ (3–40 chars). */
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
-const RESERVED = new Set(["app", "admin", "api", "auth", "login", "signup", "reset", "settings", "www", "help", "status", "mergeletter"]);
+/** Mirrors the workspaces_slug_not_reserved CHECK in the database (…_reserved_slugs.sql); a test keeps them equal. */
+export const RESERVED_SLUGS = [
+  "accessibility", "admin", "api", "app", "auth", "changelog", "cookies", "help", "login", "mergeletter",
+  "privacy", "refunds", "reset", "settings", "signup", "status", "terms", "www",
+] as const;
+const RESERVED = new Set<string>(RESERVED_SLUGS);
 
 export function slugify(name: string): string {
   return name

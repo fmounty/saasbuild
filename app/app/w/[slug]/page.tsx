@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requirePageUser } from "@/lib/auth/page-guards";
+import { requirePageMembership, requirePageUser } from "@/lib/auth/page-guards";
 import { SLUG_RE } from "@/lib/workspaces/slug";
 
 export const metadata: Metadata = { title: "Workspace" };
@@ -12,7 +12,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
   const s = await requirePageUser(`/app/w/${slug}`);
   const { data: ws } = await s.supabase.from("workspaces").select("id, name, slug, plan").eq("slug", slug).maybeSingle();
   if (!ws) notFound();
-  const { data: me } = await s.supabase.from("memberships").select("role").eq("workspace_id", ws.id).eq("user_id", s.userId).maybeSingle();
+  const m = await requirePageMembership(`/app/w/${slug}`, ws.id);
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-12">
@@ -21,14 +21,13 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
       </nav>
       <h1 className="text-3xl font-semibold tracking-tight">{ws.name}</h1>
       <dl className="grid max-w-md grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-        <dt className="text-muted">Your role</dt><dd>{me?.role ?? "member"}</dd>
+        <dt className="text-muted">Your role</dt><dd className="capitalize">{m.role}</dd>
         <dt className="text-muted">Plan</dt><dd className="capitalize">{ws.plan}</dd>
-        <dt className="text-muted">Changelog address</dt><dd className="font-mono">/{ws.slug}/changelog</dd>
       </dl>
       <section aria-labelledby="next-h" className="max-w-xl rounded-[var(--r-lg)] bg-surface p-6">
         <h2 id="next-h" className="text-xl font-semibold">Next: connect GitHub</h2>
         <p className="mt-2 text-muted">
-          Connecting a repository lets Mergeletter draft release notes from merged pull requests. This arrives in the next release.
+          Connecting a repository will let Mergeletter draft release notes from merged pull requests. It isn&apos;t available yet.
         </p>
       </section>
     </main>

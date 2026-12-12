@@ -31,6 +31,7 @@ export const LIMITS = {
   "confirm:ip": { limit: 30, window: "15 m", failClosed: true }, // SEC-22 email-link confirmations
   "app:user": { limit: 120, window: "1 m", failClosed: false }, // SEC-16
   "sensitive:user": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: password change, 2FA changes, new recovery codes
+  "workspace:create": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: own bucket so it can't block 2FA enrolment (LOG-31)
   "subscribe:ip": { limit: 5, window: "1 h", failClosed: true }, // SEC-19
   "webhook:github": { limit: 1000, window: "1 m", failClosed: false }, // SEC-20
   "ai:workspace": { limit: 10, window: "1 m", failClosed: true }, // SEC-17
