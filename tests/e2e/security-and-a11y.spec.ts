@@ -21,7 +21,9 @@ for (const path of PAGES) {
     const second = await page.request.get(path);
     expect(second.headers()["content-security-policy"]).not.toContain(nonce); // fresh per request
 
-    await page.waitForLoadState("networkidle");
+    // Not "networkidle": third-party widgets (Turnstile) keep polling forever.
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(750);
     expect(violations).toEqual([]);
   });
 
