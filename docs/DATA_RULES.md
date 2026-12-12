@@ -26,7 +26,7 @@
 | DAT-03 | **Tenant isolation.** Every tenant row has `workspace_id`, RLS is on, and a pgTAP isolation test covers every table (SEC-33). |
 | DAT-04 | **Encryption.** In transit: TLS everywhere (HSTS). At rest: provider encryption (Supabase/AWS). Recovery codes and webhook secrets are hashed or encrypted at the application level. |
 | DAT-05 | **IP addresses** are stored only as salted SHA-256 hashes in audit/consent tables. Raw IPs live only in short-lived rate-limit keys (24h TTL). |
-| DAT-06 | **No PII in logs or Sentry.** Sentry `sendDefaultPii: false`; a `beforeSend` scrubber removes emails, tokens, cookies and request bodies; session replay is off. |
+| DAT-06 | **No PII in logs or Sentry.** Sentry `sendDefaultPii: false`; a `beforeSend` scrubber removes emails, tokens, cookies and request bodies; traces are streamed as spans, so `beforeSendSpan` scrubs span names and attributes too (`beforeSendTransaction` is ignored in Sentry 11 and must not be relied on). Known gap: Sentry may rename `sentry.segment.name` after the hook runs (to the parametrised route in Next.js, so no user data); re-check on SDK upgrades. Session replay is off. |
 | DAT-07 | **No production data in dev/staging.** Use seed scripts and synthetic data. Agents never see production rows. |
 | DAT-08 | **AI processing.** Only the fields in `ARCHITECTURE.md` §7 go to the Claude API. Customers are told in the DPA/privacy policy. Under Anthropic's commercial API terms, inputs aren't used for model training by default; re-check at account setup. |
 | DAT-09 | **Deletion.** Account deletion → soft-delete + immediate sign-out → hard delete after 30 days (cron), including drafts, subscribers, and Storage objects if added later. Paddle and tax records are kept as required. |
