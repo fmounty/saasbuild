@@ -29,7 +29,7 @@ Algorithm: Upstash sliding window. Response on breach: a generic "try again in N
 |---|---|---|
 | SEC-10 | Global, per IP (middleware) | 300 req / min |
 | SEC-11 | Login (password) | 5 / 15 min per email+IP · 20 / 15 min per IP · Turnstile required after 3 failures for that email |
-| SEC-12 | Sign-up | 5 / hour per IP · 300 / min global (circuit breaker → "We're busy, try again in a minute") · Turnstile always |
+| SEC-12 | Sign-up | 5 / hour per IP · 300 / min global (circuit breaker → "We're busy, try again in a minute") · Turnstile always. The global bucket only counts requests that passed their per-IP limit, so one bot can't exhaust it (load test, TESTING §5) |
 | SEC-13 | Password reset request | 3 / hour per email · 10 / hour per IP · identical response whether or not the email exists |
 | SEC-14 | Email OTP send | 1 / 60 s per email · 5 / hour per email · 20 / hour per IP |
 | SEC-15 | OTP / TOTP / recovery-code verify | 10 guesses / 15 min per user, then locked until the window clears (each TOTP factor tried counts as one guess; each verify uses a fresh challenge, so a per-challenge cap adds nothing). Email codes: 10 / 15 min per email+IP. Lockouts are audited |
@@ -39,7 +39,7 @@ Algorithm: Upstash sliding window. Response on breach: a generic "try again in N
 | SEC-19 | Subscribe to a changelog | 5 / hour per IP · 3 / day per email · Turnstile |
 | SEC-20 | Webhooks (GitHub, Paddle) | Signature verified **before** parsing; 1,000 / min per source; idempotent by delivery ID |
 | SEC-22 | Email-link confirmations (`/auth/confirm`) | 30 / 15 min per IP |
-| SEC-21 | Supabase Auth's built-in limits | Kept on as a second layer. Email limit raised only after custom SMTP is set up. Supabase's CAPTCHA setting stays **off**: our server verifies Turnstile, and tokens are single-use. The browser never learns the Supabase URL or key, so direct calls are limited to people who've found them, and Supabase's own per-IP limits apply. |
+| SEC-21 | Supabase Auth's built-in limits | Kept on as a second layer. Email limit raised only after custom SMTP is set up. Supabase's CAPTCHA setting stays **off**: our server verifies Turnstile, and tokens are single-use. The browser never learns the Supabase URL or key, so direct calls are limited to people who've found them, and Supabase's own per-IP limits apply. Calls made for signed-out visitors go through an auth-only client that sends the visitor's IP as `Sb-Forwarded-For` with the secret key (Supabase ignores `X-Forwarded-For`), so Supabase's per-IP limits apply per visitor, not to our server. Requires "IP address forwarding" enabled on the project. |
 
 If Redis is unreachable, auth endpoints **fail closed** (return 503) and other endpoints fail open, with a Sentry alert either way.
 

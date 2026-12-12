@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { __resetMemoryLimiter, limit, limitAll, LIMITS, used } from "@/lib/security/ratelimit";
+import { __resetMemoryLimiter, limit, limitAll, limitInOrder, LIMITS, used } from "@/lib/security/ratelimit";
 import { buildCsp, SECURITY_HEADERS, makeNonce } from "@/lib/security/headers";
 import { hardenCookie } from "@/lib/supabase/cookies";
 import { roleAtLeast } from "@/lib/auth/roles";
@@ -34,6 +34,13 @@ describe("rate limits (SECURITY_RULES §4)", () => {
 
   it("SEC-16: sensitive account changes are capped at 10 an hour and fail closed", async () => {
     expect(LIMITS["sensitive:user"]).toMatchObject({ limit: 10, window: "1 h", failClosed: true });
+  });
+
+  it("a bot's blocked sign-ups don't use up the site-wide allowance (limitInOrder)", async () => {
+    for (let i = 0; i < 400; i++) await limitInOrder([["signup:ip", "bot"], ["signup:global", "all"]]);
+    // Only the bot's first 5 (per-IP allowance) reached the global bucket.
+    expect(await used("signup:global", "all")).toBe(5);
+    expect((await limitInOrder([["signup:ip", "real-person"], ["signup:global", "all"]])).success).toBe(true);
   });
 
   it("limitAll reports which limit failed", async () => {

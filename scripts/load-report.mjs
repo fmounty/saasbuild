@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null);
-const [burstFile, botFile] = process.argv.slice(2);
+const [burstFile, botFile, appLog] = process.argv.slice(2);
 const a = read(burstFile);
 const b = read(botFile);
 const tick = (ok) => (ok ? "✅" : "❌");
@@ -38,5 +38,20 @@ if (b) {
     "",
   );
 } else lines.push("Scenario B produced no results.", "");
+
+// Where the time goes: per-step durations the app logs for each accepted sign-up ([signup-timing]).
+if (appLog && existsSync(appLog)) {
+  const rows = readFileSync(appLog, "utf8").split("\n").filter((l) => l.includes("[signup-timing]"))
+    .map((l) => { try { return JSON.parse(l.slice(l.indexOf("{"))); } catch { return null; } }).filter(Boolean);
+  if (rows.length) {
+    const pct = (arr, p) => { const s = [...arr].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] ?? 0; };
+    lines.push(`### Server-side time per step (${rows.length} accepted sign-ups, both scenarios)`, "| Step | p50 | p95 |", "|---|---|---|");
+    for (const k of ["limits", "checks", "supabase", "consent", "total"]) {
+      const v = rows.map((r) => r[k]).filter((x) => typeof x === "number");
+      if (v.length) lines.push(`| ${k} | ${pct(v, 50)} ms | ${pct(v, 95)} ms |`);
+    }
+    lines.push("", "_checks_ = Turnstile + leaked-password lookup + strength check, run in parallel. _supabase_ = Supabase Auth sign-up (password hashing).", "");
+  }
+}
 
 console.log(lines.join("\n"));

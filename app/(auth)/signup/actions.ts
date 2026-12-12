@@ -3,12 +3,12 @@
 
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { createAuthClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkPassword } from "@/lib/security/password-policy";
 import { checkBreached } from "@/lib/security/hibp";
-import { limitAll, retryAfterSeconds } from "@/lib/security/ratelimit";
-import { clientIp, hashIp, loadTestClientId } from "@/lib/security/request-context";
+import { limitInOrder, retryAfterSeconds } from "@/lib/security/ratelimit";
+import { clientIp, forwardedIp, hashIp, loadTestClientId } from "@/lib/security/request-context";
 import { verifyTurnstile } from "@/lib/security/turnstile";
 import { CONSENT } from "@/lib/legal/consent";
 
@@ -32,14 +32,20 @@ export async function signUp(_prev: SignUpState, formData: FormData): Promise<Si
 
 /** Shared by the form (above) and the JSON endpoint /api/auth/signup. Every control lives here. */
 export async function signUpCore(fields: Record<string, unknown>): Promise<SignUpState> {
+  const t0 = performance.now();
+  const timing: Record<string, number> = {};
+  const lap = (k: string, since: number) => (timing[k] = Math.round(performance.now() - since));
+
   const ip = await clientIp();
   const clientKey = (await loadTestClientId()) ?? ip;
 
-  // SEC-12: per-IP + global circuit breaker, checked before any expensive work.
-  const rl = await limitAll([
+  // SEC-12: per-IP limit FIRST, then the site-wide breaker, so only requests that passed their own limit
+  // count towards the shared one (otherwise a single bot can shut sign-up for everyone; TESTING §5).
+  const rl = await limitInOrder([
     ["signup:ip", clientKey],
     ["signup:global", "all"],
   ]);
+  lap("limits", t0);
   if (!rl.success) return { status: "busy", retryAfter: retryAfterSeconds(rl) };
 
   const parsed = Input.safeParse(fields);
@@ -51,31 +57,36 @@ export async function signUpCore(fields: Record<string, unknown>): Promise<SignU
   const { email, password, marketing } = parsed.data;
   const captchaToken = parsed.data["cf-turnstile-response"];
 
-  if (!(await verifyTurnstile(captchaToken, ip))) {
+  // The three checks are independent, so run them at the same time (two are network round trips).
+  const t1 = performance.now();
+  const [human, policy, breach] = await Promise.all([
+    verifyTurnstile(captchaToken, ip),
+    Promise.resolve(checkPassword(password, { email })), // LOG-10…12: same rules as the browser checklist
+    checkBreached(password), // LOG-13
+  ]);
+  lap("checks", t1);
+
+  if (!human) {
     return { status: "error", field: "captcha", message: "We couldn't confirm you're human. Please try again." };
   }
-
-  // LOG-10…12: same rules as the browser checklist, enforced here.
-  const policy = checkPassword(password, { email });
   if (!policy.ok) {
     const first = policy.rules.find((r) => !r.met);
     return { status: "error", field: "password", message: `Password: ${first?.label.toLowerCase() ?? "too weak"}.` };
   }
-
-  // LOG-13: breach check. If HIBP is unreachable we let sign-up continue (availability), and the
-  // check runs again at next password change. That's logged, not silent.
-  const breach = await checkBreached(password);
   if (breach.breached === true) {
     return { status: "error", field: "password", message: "This password has appeared in a data breach. Please choose another." };
   }
+  // LOG-13 fails open: if HIBP is unreachable, sign-up continues and the outage is logged.
   if (breach.breached === null) console.warn("[signup] HIBP unavailable:", breach.error);
 
-  const supabase = await createClient({ forwardedFor: ip });
-  const { data, error } = await supabase.auth.signUp({
+  const t2 = performance.now();
+  const auth = await createAuthClient(await forwardedIp(ip));
+  const { data, error } = await auth.signUp({
     email,
     password,
     options: { emailRedirectTo: `${env().APP_ORIGIN}/auth/confirm` }, // Turnstile verified above, by us only (SEC-21)
   });
+  lap("supabase", t2);
 
   if (error) {
     // Don't leak which check failed. Rate-limit and server errors become "busy".
@@ -93,9 +104,13 @@ export async function signUpCore(fields: Record<string, unknown>): Promise<SignU
       { user_id: userId, form: "signup", text_version: CONSENT.signup, granted: true, ip_hash: ipHash },
       { user_id: userId, form: "marketing", text_version: CONSENT.marketing, granted: marketing === "on", ip_hash: ipHash },
     ];
+    const t3 = performance.now();
     const { error: consentErr } = await createAdminClient().from("consents").insert(rows);
+    lap("consent", t3);
     if (consentErr) console.error("[signup] consent insert failed", consentErr.code);
   }
 
+  lap("total", t0);
+  console.info(`[signup-timing] ${JSON.stringify(timing)}`); // durations only, no personal data
   return { status: "sent" };
 }

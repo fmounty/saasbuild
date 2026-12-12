@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { createAuthClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth/guards";
 import { AuthzError } from "@/lib/auth/roles";
 import { atLeast } from "@/lib/auth/timing";
@@ -11,7 +11,7 @@ import { busy, fail, type FormState } from "@/lib/auth/form-state";
 import { checkPassword } from "@/lib/security/password-policy";
 import { checkBreached } from "@/lib/security/hibp";
 import { limit, limitAll, retryAfterSeconds } from "@/lib/security/ratelimit";
-import { clientIp, loadTestClientId } from "@/lib/security/request-context";
+import { clientIp, forwardedIp, loadTestClientId } from "@/lib/security/request-context";
 import { verifyTurnstile } from "@/lib/security/turnstile";
 import { audit } from "@/lib/audit";
 
@@ -34,8 +34,8 @@ export async function requestReset(_prev: FormState, formData: FormData): Promis
   const token = parsed.data["cf-turnstile-response"];
   if (!(await verifyTurnstile(token, ip))) return fail("Please confirm you're human, then try again.", "captcha");
 
-  const supabase = await createClient({ forwardedFor: ip });
-  await atLeast(450, supabase.auth.resetPasswordForEmail(parsed.data.email, {
+  const auth = await createAuthClient(await forwardedIp(ip));
+  await atLeast(450, auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo: `${env().APP_ORIGIN}/auth/confirm`,
   }));
   return {

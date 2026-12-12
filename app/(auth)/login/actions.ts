@@ -3,9 +3,9 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createAuthClient } from "@/lib/supabase/server";
 import { limit, limitAll, retryAfterSeconds, used } from "@/lib/security/ratelimit";
-import { clientIp, loadTestClientId } from "@/lib/security/request-context";
+import { clientIp, forwardedIp, loadTestClientId } from "@/lib/security/request-context";
 import { verifyTurnstile } from "@/lib/security/turnstile";
 import { safeNext } from "@/lib/auth/redirect";
 import { atLeast } from "@/lib/auth/timing";
@@ -18,8 +18,8 @@ const CAPTCHA_AFTER_FAILURES = 3; // LOG-22
 const email = z.email().max(254).transform((e) => e.trim().toLowerCase());
 
 /** After any successful first factor: go to the TOTP step if the account has one (LOG-23). */
-async function finishSignIn(supabase: Awaited<ReturnType<typeof createClient>>, next: string, userId?: string) {
-  const aal = await freshAssurance(supabase);
+async function finishSignIn(auth: Awaited<ReturnType<typeof createAuthClient>>, next: string, userId?: string) {
+  const aal = await freshAssurance(auth);
   await audit("auth.sign_in.first_factor", { actorId: userId });
   // Fail closed: if we can't confirm the MFA status, send them to the 2FA step (it re-checks).
   if (!aal || (aal.nextLevel === "aal2" && aal.currentLevel !== "aal2")) {
@@ -59,8 +59,8 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
   }
 
   // Turnstile is verified by us only. Supabase CAPTCHA stays off: tokens are single-use (SEC-21).
-  const supabase = await createClient({ forwardedFor: ip });
-  const { data, error } = await atLeast(450, supabase.auth.signInWithPassword({ email: em, password }));
+  const auth = await createAuthClient(await forwardedIp(ip));
+  const { data, error } = await atLeast(450, auth.signInWithPassword({ email: em, password }));
   if (error || !data.user) {
     if (error?.status === 429) return busy(60);
     await limit("login:fail_email", em);
@@ -74,7 +74,7 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
       failures >= CAPTCHA_AFTER_FAILURES,
     );
   }
-  await finishSignIn(supabase, next, data.user.id);
+  await finishSignIn(auth, next, data.user.id);
   return { status: "ok" }; // unreachable: finishSignIn redirects
 }
 
@@ -97,9 +97,9 @@ export async function sendEmailCode(_prev: FormState, formData: FormData): Promi
   const token = parsed.data["cf-turnstile-response"];
   if (!(await verifyTurnstile(token, ip))) return fail("Please confirm you're human, then try again.", "captcha", true);
 
-  const supabase = await createClient({ forwardedFor: ip });
+  const auth = await createAuthClient(await forwardedIp(ip));
   // shouldCreateUser:false → codes are only sent to existing accounts, but the reply is identical either way.
-  await atLeast(450, supabase.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } }));
+  await atLeast(450, auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } }));
   return { status: "ok", message: `If ${em} has an account, we've emailed a 6-digit code. It expires in 30 minutes.` };
 }
 
@@ -119,9 +119,9 @@ export async function verifyEmailCode(_prev: FormState, formData: FormData): Pro
   ]);
   if (!rl.success) return busy(retryAfterSeconds(rl));
 
-  const supabase = await createClient({ forwardedFor: ip });
-  const { data, error } = await supabase.auth.verifyOtp({ email: parsed.data.email, token: parsed.data.code, type: "email" });
+  const auth = await createAuthClient(await forwardedIp(ip));
+  const { data, error } = await auth.verifyOtp({ email: parsed.data.email, token: parsed.data.code, type: "email" });
   if (error || !data.user) return fail("That code is wrong or has expired.", "code");
-  await finishSignIn(supabase, safeNext(parsed.data.next), data.user.id);
+  await finishSignIn(auth, safeNext(parsed.data.next), data.user.id);
   return { status: "ok" };
 }
