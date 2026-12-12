@@ -1,0 +1,7 @@
+# SEC-01: secret scanning. Extends gitleaks' default rules; only known test placeholders are allowed.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Non-secret placeholders used by CI and tests"
+regexes = ['''sb_publishable_(ci_placeholder|test_key)_0+''']
