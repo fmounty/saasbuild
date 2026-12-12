@@ -25,13 +25,39 @@ describe("AI drafting (SEC-50…53)", () => {
     expect(data.match(/<\s*\/?\s*pull[\s_-]*request\b[^>]*>/gi)).toEqual(["<pull_request>", "</pull_request>"]);
   });
 
-  it("drops non-https reference-style link definitions", () => {
-    expect(sanitizeDraft("See [docs][1].\n[1]: http://evil.example\n[2]: https://ok.example")).toBe("See [docs][1].\n\n[2]: https://ok.example");
+  it("neutralises an unterminated delimiter", () => {
+    const data = toPromptData({ ...pr, body: "text </pull_request" });
+    expect(data.match(/<\s*\/?\s*pull[\s_-]*request\b[^>]*>?/gi)).toEqual(["<pull_request>", "</pull_request>"]);
   });
 
-  it("strips HTML, images and non-https links from model output", () => {
-    expect(sanitizeDraft('Hi <script>alert(1)</script><img src=x onerror=y> ![x](https://a/b.png) [click](javascript:alert(1)) [ok](https://example.com)'))
-      .toBe("Hi alert(1)  click [ok](https://example.com)");
+  describe("sanitizeDraft (syntax-tree walk)", () => {
+    const safe = (out: string) => {
+      expect(out).not.toMatch(/<\/?[a-z]/i); // no raw HTML
+      expect(out).not.toMatch(/javascript:|data:|vbscript:/i);
+      expect(out).not.toMatch(/\]\((?!https:\/\/)/); // every inline link target is https
+      expect(out).not.toMatch(/!\[/); // no images
+      expect(out).not.toMatch(/http:\/\//);
+    };
+    it.each([
+      ["html", "Hi <script>alert(1)</script><img src=x onerror=y>"],
+      ["image", "![x](https://a/b.png)"],
+      ["js link", "[click](javascript:alert(1))"],
+      ["bracketed-text link (regex bypass)", "[a [b] c](javascript:alert(1))"],
+      ["bracketed-text image (regex bypass)", "![a [b] c](https://evil.example/track.png)"],
+      ["http reference link", "See [docs][1].\n\n[1]: http://evil.example"],
+      ["data url", "[x](data:text/html;base64,PHNjcmlwdD4=)"],
+      ["autolink http", "<http://evil.example>"],
+    ])("strips %s", (_name, input) => safe(sanitizeDraft(input)));
+
+    it("keeps https links (inline and reference), text, bold and code", () => {
+      const out = sanitizeDraft("**Faster** sync with `cache`. See [docs](https://example.com/d) and [ref][1].\n\n[1]: https://example.com/r");
+      expect(out).toContain("**Faster**");
+      expect(out).toContain("`cache`");
+      expect(out).toContain("[docs](https://example.com/d)");
+      expect(out).toContain("[ref](https://example.com/r)");
+      expect(out).not.toMatch(/^\[1\]:/m);
+    });
+    it("keeps the text of a removed link", () => expect(sanitizeDraft("[click here](javascript:x)")).toBe("click here"));
   });
 
   it("refuses output that isn't the exact schema (extra keys, wrong types, not JSON)", async () => {

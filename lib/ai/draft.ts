@@ -1,5 +1,9 @@
 import "server-only";
 import { z } from "zod";
+import { unified } from "unified";
+import remarkParse from "remark-parse";
+import remarkGfm from "remark-gfm";
+import remarkStringify from "remark-stringify";
 
 /**
  * Drafts two versions of a release note from a merged PR (ARCHITECTURE §7).
@@ -31,7 +35,7 @@ const SYSTEM = [
 /** Neutralise anything that tries to close our delimiter, and cap size. */
 export function toPromptData(pr: PrInput): string {
   // Any spelling of our delimiter (spaces, attributes, case, entity-free variants) is neutralised.
-  const esc = (s: string) => s.replace(/<\s*\/?\s*pull[\s_-]*request\b[^>]*>/gi, "[tag removed]");
+  const esc = (s: string) => s.replace(/<\s*\/?\s*pull[\s_-]*request\b[^>]*>?/gi, "[tag removed]");
   const parts = [
     `<pull_request>`,
     `title: ${esc(pr.title)}`,
@@ -44,15 +48,48 @@ export function toPromptData(pr: PrInput): string {
   return text.length > MAX_INPUT_CHARS ? `${text.slice(0, MAX_INPUT_CHARS)}\n[truncated]\n</pull_request>` : text;
 }
 
-/** Strip HTML and non-https links. The UI renders through SafeMarkdown too; this is defence in depth. */
+/**
+ * Sanitise model output by walking the Markdown syntax tree (not regexes, which nested brackets defeat):
+ * no raw HTML, no images, links and link references only to https URLs (otherwise just their text),
+ * no link definitions left behind. The UI also renders through SafeMarkdown; this matters for the email path.
+ */
 export function sanitizeDraft(md: string): string {
-  return md
-    .replace(/<[^>]*>/g, "") // no HTML at all
-    .replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, "") // no images
-    .replace(/\[([^\]]*)\]\((?!https:\/\/)(?:[^()]|\([^()]*\))*\)/gi, "$1") // links: https only, else keep the text
-    .replace(/^[ \t]*\[[^\]]+\]:[ \t]*(?!https:\/\/)\S.*$/gim, "") // reference-style link definitions: https only
-    .replace(/\b(javascript|data|vbscript):/gi, "")
-    .trim();
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(md) as Parent;
+  const defs = new Map<string, string>();
+  visitAll(tree, (n) => {
+    if (n.type === "definition") defs.set(String(n.identifier).toLowerCase(), String(n.url ?? ""));
+  });
+  const httpsOnly = (u: string) => /^https:\/\//i.test(u.trim());
+  const clean = (node: Parent): void => {
+    const out: Node[] = [];
+    for (const child of node.children ?? []) {
+      if (child.type === "html" || child.type === "image" || child.type === "imageReference" || child.type === "definition") continue;
+      if (child.type === "link" && !httpsOnly(String(child.url ?? ""))) {
+        clean(child as Parent);
+        out.push(...((child as Parent).children ?? []));
+        continue;
+      }
+      if (child.type === "linkReference") {
+        const url = defs.get(String(child.identifier).toLowerCase()) ?? "";
+        clean(child as Parent);
+        if (httpsOnly(url)) out.push({ type: "link", url, children: (child as Parent).children } as Node);
+        else out.push(...((child as Parent).children ?? []));
+        continue;
+      }
+      if ("children" in child) clean(child as Parent);
+      out.push(child);
+    }
+    node.children = out;
+  };
+  clean(tree);
+  return unified().use(remarkGfm).use(remarkStringify).stringify(tree as never).trim();
+}
+
+type Node = { type: string; url?: string; identifier?: string; children?: Node[]; [k: string]: unknown };
+type Parent = Node & { children: Node[] };
+function visitAll(n: Node, fn: (n: Node) => void): void {
+  fn(n);
+  for (const c of n.children ?? []) visitAll(c, fn);
 }
 
 export class DraftError extends Error {}
