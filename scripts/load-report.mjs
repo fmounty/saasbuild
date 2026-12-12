@@ -18,7 +18,7 @@ if (a) {
     `| Told "busy, retry" | ${a.legit_busy} | 0 | ${tick(a.legit_busy === 0)} |`,
     `| Rejected for another reason | ${a.legit_rejected} | 0 | ${tick(a.legit_rejected === 0)} |`,
     `| Server errors (5xx / no response) | ${a.server_errors} | 0 | ${tick(a.server_errors === 0)} |`,
-    `| Latency p50 / p95 / max | ${a.legit_p50_ms} / ${a.legit_p95_ms} / ${a.legit_max_ms} ms | p95 < 2500 ms | ${tick(a.legit_p95_ms < 2500)} |`,
+    `| End-to-end latency p50 / p95 / max | ${a.legit_p50_ms} / ${a.legit_p95_ms} / ${a.legit_max_ms} ms | informational in CI (target p95 < 2500 ms on staging) | ℹ️ |`,
     "",
   );
 } else lines.push("Scenario A produced no results.", "");
@@ -50,8 +50,14 @@ if (appLog && existsSync(appLog)) {
       const v = rows.map((r) => r[k]).filter((x) => typeof x === "number");
       if (v.length) lines.push(`| ${k} | ${pct(v, 50)} ms | ${pct(v, 95)} ms |`);
     }
-    lines.push("", "_checks_ = Turnstile + leaked-password lookup + strength check, run in parallel. _supabase_ = Supabase Auth sign-up (password hashing).", "");
+    const overhead = rows.filter((r) => typeof r.total === "number" && typeof r.supabase === "number").map((r) => r.total - r.supabase);
+    const p95 = pct(overhead, 95);
+    globalThis.__overheadOk = p95 < 1500;
+    lines.push(`| **app overhead** (total − supabase) | ${pct(overhead, 50)} ms | ${p95} ms |`, "",
+      `**App overhead gate:** p95 ${p95} ms, pass if < 1500 ms ${tick(p95 < 1500)}`, "",
+      "_checks_ = Turnstile + leaked-password lookup + strength check, run in parallel. _supabase_ = Supabase Auth sign-up (password hashing).", "");
   }
 }
-
+const gateOk = (a?.thresholds_ok ?? false) && (b?.thresholds_ok ?? false) && globalThis.__overheadOk === true;
 console.log(lines.join("\n"));
+if (process.env.REPORT_GATE) process.exit(gateOk ? 0 : 1);

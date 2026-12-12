@@ -68,4 +68,4 @@ jobs:
           node scripts/load-report.mjs tests/load/results-burst.json tests/load/results-bot.json /tmp/app.log | tee /tmp/report.md
           echo "----- app log (errors only) -----"; grep -iE "error|warn" /tmp/app.log | sort | uniq -c | sort -rn | head -30 || true
           cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY"
-          node -e "const a=require('./tests/load/results-burst.json'),b=require('./tests/load/results-bot.json');process.exit(a.thresholds_ok&&b.thresholds_ok?0:1)"
+          REPORT_GATE=1 node scripts/load-report.mjs tests/load/results-burst.json tests/load/results-bot.json /tmp/app.log > /dev/null

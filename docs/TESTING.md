@@ -41,7 +41,8 @@ lint+typecheck ─┬─► unit ─┐
 |---|---|
 | Successful sign-ups | 100 / 100 (or clear "busy, retry" for anything shed by the circuit breaker, then 100% success on retry) |
 | 5xx errors | 0 |
-| p95 latency | < 2.5 s |
+| End-to-end p95 latency | < 2.5 s **on deployed staging**. Informational in CI, where Supabase Auth's password hashing shares one runner with the database, the app and k6 |
+| App overhead p95 (our code: total − Supabase Auth call, from `[signup-timing]` logs) | < 1.5 s (gated in CI) |
 | Duplicate accounts / orphan rows | 0 (DB check after the run) |
 | Confirmation emails queued | 100 |
 

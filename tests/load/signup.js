@@ -60,10 +60,11 @@ export const options = SCENARIO === "burst"
       scenarios: {
         burst: { executor: "per-vu-iterations", vus: 100, iterations: 1, maxDuration: "90s", exec: "legitUser" },
       },
+      // End-to-end latency is informational in CI: Supabase Auth's password hashing shares one runner with
+      // the database, the app and k6. The app-overhead gate is checked from the app's own timings (report).
       thresholds: {
         server_errors: ["count==0"],
         signup_sent: ["count==100"],
-        legit_latency: ["p(95)<2500"],
       },
     }
   : {
