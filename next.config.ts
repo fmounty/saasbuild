@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 /**
  * cacheComponents / partial prerendering are OFF on purpose: a nonce-based CSP (SEC-43) needs every
@@ -20,4 +21,11 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: "mergeletter",
+  project: "mergeletter-web",
+  silent: !process.env.CI,
+  authToken: process.env.SENTRY_AUTH_TOKEN, // source maps upload only when the token is set (Vercel env)
+  widenClientFileUpload: true,
+  telemetry: false,
+});

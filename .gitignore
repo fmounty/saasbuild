@@ -47,3 +47,6 @@ supabase/.branches/
 test-results/
 playwright-report/
 !.env.example
+
+# load-test outputs
+tests/load/results-*.json

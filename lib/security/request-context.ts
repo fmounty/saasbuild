@@ -14,6 +14,17 @@ export async function clientIp(): Promise<string> {
   return "0.0.0.0"; // unknown: every such request shares one bucket, which fails safe
 }
 
+/**
+ * The IP to forward to Supabase Auth. Normally the visitor's IP. For signed load-test clients (staging only)
+ * we derive a stable private-range address per client, so Supabase sees them as different people too.
+ */
+export async function forwardedIp(ip: string): Promise<string> {
+  const id = await loadTestClientId();
+  if (!id) return ip;
+  const buf = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id)));
+  return `10.${buf[0]}.${buf[1]}.${Math.max(1, buf[2]!)}`;
+}
+
 /** DAT-05: IPs are stored only as salted SHA-256 hashes. */
 export async function hashIp(ip: string): Promise<string> {
   const data = new TextEncoder().encode(`${env().IP_HASH_SALT}:${ip}`);

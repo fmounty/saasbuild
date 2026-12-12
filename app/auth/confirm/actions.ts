@@ -4,9 +4,9 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
+import { createAuthClient } from "@/lib/supabase/server";
 import { limit } from "@/lib/security/ratelimit";
-import { clientIp } from "@/lib/security/request-context";
+import { clientIp, forwardedIp } from "@/lib/security/request-context";
 import { safeNext } from "@/lib/auth/redirect";
 import { audit } from "@/lib/audit";
 
@@ -25,8 +25,8 @@ export async function confirmEmailLink(formData: FormData) {
   const ip = await clientIp();
   if (!(await limit("confirm:ip", ip)).success) redirect("/login?error=link");
 
-  const supabase = await createClient({ forwardedFor: ip });
-  const { data, error } = await supabase.auth.verifyOtp({
+  const auth = await createAuthClient(await forwardedIp(ip));
+  const { data, error } = await auth.verifyOtp({
     token_hash: parsed.data.token_hash,
     type: parsed.data.type as EmailOtpType,
   });

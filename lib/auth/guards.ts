@@ -22,10 +22,12 @@ export type Session = {
  * stale, or edited by the user on their own device to skip 2FA. Passing the (signed) access token
  * makes it re-fetch the user from Supabase. The aal claim itself comes from the signed JWT.
  */
-export async function freshAssurance(supabase: Session["supabase"]) {
-  const { data: s } = await supabase.auth.getSession();
+export async function freshAssurance(auth: Pick<Session["supabase"]["auth"], "getSession"> & {
+  mfa: Pick<Session["supabase"]["auth"]["mfa"], "getAuthenticatorAssuranceLevel">;
+}) {
+  const { data: s } = await auth.getSession();
   if (!s.session) return null;
-  const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(s.session.access_token);
+  const { data, error } = await auth.mfa.getAuthenticatorAssuranceLevel(s.session.access_token);
   return error ? null : data;
 }
 
@@ -35,7 +37,7 @@ export async function requireUser(opts: { allowAal1?: boolean; allowMissingMfa?:
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new AuthzError("unauthenticated");
 
-  const aal = await freshAssurance(supabase);
+  const aal = await freshAssurance(supabase.auth);
   // Fail CLOSED: if the server lookup fails we can't know whether 2FA is required (LOG-23).
   if (!aal) throw new AuthzError("unauthenticated");
   const current = aal.currentLevel === "aal2" ? "aal2" : "aal1";

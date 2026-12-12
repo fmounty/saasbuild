@@ -148,6 +148,20 @@ export async function limitAll(checks: [LimitName, string][]): Promise<LimitResu
   return { ...results[failedAt]!, name: checks[failedAt]![0] };
 }
 
+/**
+ * Check limits in order and stop at the first failure, so later (shared) buckets only count requests
+ * that passed the earlier (per-client) ones. Used for site-wide circuit breakers: otherwise one bot's
+ * blocked requests would use up everyone's allowance (found by the load test, TESTING §5).
+ */
+export async function limitInOrder(checks: [LimitName, string][]): Promise<LimitResult & { name?: LimitName }> {
+  let last: LimitResult = { success: true, limit: 0, remaining: 0, reset: Date.now() };
+  for (const [name, key] of checks) {
+    last = await limit(name, key);
+    if (!last.success) return { ...last, name };
+  }
+  return last;
+}
+
 export function retryAfterSeconds(r: LimitResult): number {
   return Math.max(1, Math.ceil((r.reset - Date.now()) / 1000));
 }

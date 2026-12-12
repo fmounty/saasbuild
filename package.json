@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
+    "@sentry/nextjs": "^11.27.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "@upstash/ratelimit": "^2.2.4",
@@ -44,6 +45,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "jsdom": "^31.2.0",
     "otplib": "^13.6.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
