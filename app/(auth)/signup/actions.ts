@@ -69,7 +69,7 @@ export async function signUp(_prev: SignUpState, formData: FormData): Promise<Si
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { captchaToken, emailRedirectTo: `${env().APP_ORIGIN}/auth/confirm` },
+    options: { emailRedirectTo: `${env().APP_ORIGIN}/auth/confirm` }, // Turnstile verified above, by us only (SEC-21)
   });
 
   if (error) {

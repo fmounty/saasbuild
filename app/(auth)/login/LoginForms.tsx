@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { motion, AnimatePresence, useIsPresent, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
-import { Field, FormAlert, SubmitButton, Turnstile } from "@/components/forms";
+import { Field, FormAlert, FormScope, SubmitButton, Turnstile } from "@/components/forms";
 import { spring, fade } from "@/components/motion/tokens";
 import { idle } from "@/lib/auth/form-state";
 import { sendEmailCode, signInWithPassword, verifyEmailCode } from "./actions";
@@ -96,13 +96,15 @@ function PasswordForm({ next, siteKey }: { next: string; siteKey?: string }) {
   const needsCaptcha = state.status === "error" && state.needsCaptcha;
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
-      <FormAlert state={state} />
-      <input type="hidden" name="next" value={next} />
-      <Field label="Email" name="email" type="email" autoComplete="email" required state={state} />
-      <Field label="Password" name="password" type="password" autoComplete="current-password" required state={state} />
-      {needsCaptcha && <Turnstile siteKey={siteKey} />}
-      <SubmitButton pending={pending} pendingText="Signing in…">Sign in</SubmitButton>
-      <a href="/reset" className="text-accent underline">Forgot your password?</a>
+      <FormScope state={state}>
+        <FormAlert />
+        <input type="hidden" name="next" value={next} />
+        <Field label="Email" name="email" type="email" autoComplete="email" required />
+        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+        {needsCaptcha && <Turnstile siteKey={siteKey} />}
+        <SubmitButton pending={pending} pendingText="Signing in…">Sign in</SubmitButton>
+        <a href="/reset" className="text-accent underline">Forgot your password?</a>
+      </FormScope>
     </form>
   );
 }
@@ -116,23 +118,27 @@ function CodeForms({ next, siteKey }: { next: string; siteKey?: string }) {
   if (!sent) {
     return (
       <form action={send} className="flex flex-col gap-5" noValidate>
-        <FormAlert state={sendState} />
-        <Field label="Email" name="email" type="email" autoComplete="email" required state={sendState}
-          value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Turnstile siteKey={siteKey} />
-        <SubmitButton pending={sending} pendingText="Sending…">Email me a code</SubmitButton>
+        <FormScope state={sendState}>
+          <FormAlert />
+          <Field label="Email" name="email" type="email" autoComplete="email" required
+            value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Turnstile siteKey={siteKey} />
+          <SubmitButton pending={sending} pendingText="Sending…">Email me a code</SubmitButton>
+        </FormScope>
       </form>
     );
   }
   return (
     <form action={verify} className="flex flex-col gap-5" noValidate>
-      <FormAlert state={sendState} />
-      <FormAlert state={verifyState} />
-      <input type="hidden" name="email" value={email} />
-      <input type="hidden" name="next" value={next} />
-      <Field label="6-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}"
-        maxLength={6} required state={verifyState} />
-      <SubmitButton pending={verifying} pendingText="Checking…">Sign in</SubmitButton>
+      <FormScope state={verifyState}>
+        {verifyState.status === "idle" && <FormAlert state={sendState} />}
+        <FormAlert />
+        <input type="hidden" name="email" value={email} />
+        <input type="hidden" name="next" value={next} />
+        <Field label="6-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}"
+          maxLength={6} required />
+        <SubmitButton pending={verifying} pendingText="Checking…">Sign in</SubmitButton>
+      </FormScope>
     </form>
   );
 }

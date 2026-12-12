@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     include: ["tests/unit/**/*.test.ts"],
+    server: { deps: { inline: [/react-markdown/, /rehype/, /remark/] } },
     environment: "node",
     env: {
       SUPABASE_URL: "http://localhost:54321",

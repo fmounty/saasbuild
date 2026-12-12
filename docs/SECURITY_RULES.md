@@ -33,13 +33,13 @@ Algorithm: Upstash sliding window. Response on breach: `429` with `Retry-After`,
 | SEC-13 | Password reset request | 3 / hour per email · 10 / hour per IP · identical response whether or not the email exists |
 | SEC-14 | Email OTP send | 1 / 60 s per email · 5 / hour per email · 20 / hour per IP |
 | SEC-15 | OTP / TOTP / recovery-code verify | 5 attempts per challenge · 10 / 15 min per user · then a 15-min lock on that factor |
-| SEC-16 | Authenticated app actions | 120 / min per user · 600 / min per workspace |
+| SEC-16 | Authenticated app actions | 120 / min per user · 600 / min per workspace · sensitive changes (password, 2FA, new recovery codes): 10 / hour per user, fail closed |
 | SEC-17 | AI generation | Plan quota per month + 10 / min per workspace |
 | SEC-18 | Public changelog + RSS | 120 / min per IP (cached at the edge) |
 | SEC-19 | Subscribe to a changelog | 5 / hour per IP · 3 / day per email · Turnstile |
 | SEC-20 | Webhooks (GitHub, Paddle) | Signature verified **before** parsing; 1,000 / min per source; idempotent by delivery ID |
 | SEC-22 | Email-link confirmations (`/auth/confirm`) | 30 / 15 min per IP |
-| SEC-21 | Supabase Auth's built-in limits | Kept on as a second layer. Email limit raised only after custom SMTP is set up. |
+| SEC-21 | Supabase Auth's built-in limits | Kept on as a second layer. Email limit raised only after custom SMTP is set up. Supabase's CAPTCHA setting stays **off**: our server verifies Turnstile, and tokens are single-use. The browser never learns the Supabase URL or key, so direct calls are limited to people who've found them, and Supabase's own per-IP limits apply. |
 
 If Redis is unreachable, auth endpoints **fail closed** (return 503) and other endpoints fail open, with a Sentry alert either way.
 

@@ -74,9 +74,9 @@ test.describe("sign-up form", () => {
 
   test("live password checklist reflects the shared policy (LOG-12)", async ({ page }) => {
     await page.goto("/signup");
-    await page.getByLabel("Password", { exact: true }).fill("short");
+    await page.getByLabel("Password (required)", { exact: true }).fill("short");
     await expect(page.getByText("At least 12 characters (not met yet)")).toBeVisible();
-    await page.getByLabel("Password", { exact: true }).fill("violet tram oyster lantern");
+    await page.getByLabel("Password (required)", { exact: true }).fill("violet tram oyster lantern");
     await expect(page.getByText("At least 12 characters (met)")).toBeVisible();
     await expect(page.getByText("Hard to guess (met)")).toBeVisible();
   });
@@ -84,7 +84,7 @@ test.describe("sign-up form", () => {
   test("the server rejects a weak password even if the browser check is bypassed", async ({ page }) => {
     await page.goto("/signup");
     await page.getByLabel("Work email").fill("dev@example.com");
-    await page.getByLabel("Password", { exact: true }).fill("password123456");
+    await page.getByLabel("Password (required)", { exact: true }).fill("password123456");
     await page.getByLabel(/I agree to the/).check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText(/Password/);
@@ -93,7 +93,7 @@ test.describe("sign-up form", () => {
   test("terms must be accepted; the error is announced", async ({ page }) => {
     await page.goto("/signup");
     await page.getByLabel("Work email").fill("dev@example.com");
-    await page.getByLabel("Password", { exact: true }).fill("violet tram oyster lantern");
+    await page.getByLabel("Password (required)", { exact: true }).fill("violet tram oyster lantern");
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText("agree to the Terms");
   });

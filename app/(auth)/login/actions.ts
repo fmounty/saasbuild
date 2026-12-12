@@ -4,7 +4,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { limitAll, retryAfterSeconds } from "@/lib/security/ratelimit";
+import { limit, limitAll, retryAfterSeconds, used } from "@/lib/security/ratelimit";
 import { clientIp, loadTestClientId } from "@/lib/security/request-context";
 import { verifyTurnstile } from "@/lib/security/turnstile";
 import { safeNext } from "@/lib/auth/redirect";
@@ -13,6 +13,7 @@ import { busy, fail, type FormState } from "@/lib/auth/form-state";
 import { audit } from "@/lib/audit";
 
 const GENERIC = "Email or password is incorrect."; // LOG-21: one message for every failure
+const CAPTCHA_AFTER_FAILURES = 3; // LOG-22
 const email = z.email().max(254).transform((e) => e.trim().toLowerCase());
 
 /** After any successful first factor: go to the TOTP step if the account has one (LOG-23). */
@@ -48,26 +49,27 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
   ]);
   if (!rl.success) return busy(retryAfterSeconds(rl));
 
-  // LOG-22: Turnstile required once 3 attempts have been used for this email+IP.
-  const needsCaptcha = rl.remaining <= 2;
+  // LOG-22: after 3 FAILED attempts for this email (from any IP), Turnstile is required.
+  const needsCaptcha = (await used("login:fail_email", em)) >= CAPTCHA_AFTER_FAILURES;
   const token = parsed.data["cf-turnstile-response"];
   if (needsCaptcha && !(await verifyTurnstile(token, ip))) {
     return fail("Please confirm you're human, then try again.", "captcha", true);
   }
 
+  // Turnstile is verified by us only. Supabase CAPTCHA stays off: tokens are single-use (SEC-21).
   const supabase = await createClient({ forwardedFor: ip });
-  const { data, error } = await atLeast(450, supabase.auth.signInWithPassword({
-    email: em,
-    password,
-    options: token ? { captchaToken: token } : undefined,
-  }));
+  const { data, error } = await atLeast(450, supabase.auth.signInWithPassword({ email: em, password }));
   if (error || !data.user) {
     if (error?.status === 429) return busy(60);
+    await limit("login:fail_email", em);
     await audit("auth.sign_in.failed", { target: "password" });
+    const failures = await used("login:fail_email", em);
+    // LOG-21 exception: Supabase only says "email not confirmed" AFTER the password matched,
+    // so this message reveals nothing to someone who doesn't already know the password.
     return fail(
       error?.code === "email_not_confirmed" ? "Please confirm your email first. Check your inbox for the link." : GENERIC,
       undefined,
-      needsCaptcha,
+      failures >= CAPTCHA_AFTER_FAILURES,
     );
   }
   await finishSignIn(supabase, next, data.user.id);
@@ -95,7 +97,7 @@ export async function sendEmailCode(_prev: FormState, formData: FormData): Promi
 
   const supabase = await createClient({ forwardedFor: ip });
   // shouldCreateUser:false → codes are only sent to existing accounts, but the reply is identical either way.
-  await atLeast(450, supabase.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false, captchaToken: token } }));
+  await atLeast(450, supabase.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } }));
   return { status: "ok", message: `If ${em} has an account, we've emailed a 6-digit code. It expires in 30 minutes.` };
 }
 

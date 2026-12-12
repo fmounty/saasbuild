@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Field, FormAlert, SubmitButton } from "@/components/forms";
+import { Field, FormAlert, FormScope, SubmitButton } from "@/components/forms";
 import { Pressable } from "@/components/motion/Pressable";
 import { idle, type FormState } from "@/lib/auth/form-state";
 import {
@@ -64,11 +64,13 @@ export function SecurityPanel({ factors, remaining, reenrol }: { factors: Factor
             Setup key: <code className="break-all rounded bg-bg px-1.5 py-0.5 font-mono">{flow.secret}</code>
           </p>
           <form action={confirm} className="flex flex-col gap-4" noValidate>
-            <FormAlert state={confirmState as FormState} />
-            <input type="hidden" name="factorId" value={flow.factorId} />
-            <Field label="6-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}"
-              maxLength={6} required state={confirmState as FormState} />
-            <SubmitButton pending={confirming} pendingText="Checking…">Turn on two-factor authentication</SubmitButton>
+            <FormScope state={confirmState as FormState}>
+              <FormAlert />
+              <input type="hidden" name="factorId" value={flow.factorId} />
+              <Field label="6-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}"
+                maxLength={6} required />
+              <SubmitButton pending={confirming} pendingText="Checking…">Turn on two-factor authentication</SubmitButton>
+            </FormScope>
           </form>
         </section>
       ) : (

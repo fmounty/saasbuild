@@ -25,6 +25,8 @@ export default defineConfig({
       SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_test_key_000000",
       ...(process.env.SUPABASE_SECRET_KEY ? { SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY } : {}),
       APP_ENV: "local",
+      // Cloudflare's official always-pass TEST site key, so the widget renders and tests can see when it's required.
+      TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
       APP_ORIGIN: `http://localhost:${PORT}`,
     },
   },

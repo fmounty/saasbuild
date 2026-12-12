@@ -1,12 +1,11 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { SafeMarkdown } from "./SafeMarkdown";
 import { CompanyFooter } from "./CompanyFooter";
 
 /**
  * Renders a legal draft from docs/legal (the single source of truth, reviewed by the solicitor).
- * react-markdown builds React elements: no raw HTML, no dangerouslySetInnerHTML (SEC-41/42).
+ * Rendered through the shared sanitiser (SEC-41/42).
  */
 export async function LegalPage({ file }: { file: string }) {
   const md = await readFile(path.join(process.cwd(), "docs", "legal", file), "utf8");
@@ -17,9 +16,7 @@ export async function LegalPage({ file }: { file: string }) {
           Draft: this policy is awaiting legal review and is not yet in force.
         </p>
         <article className="legal">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>
-            {md}
-          </ReactMarkdown>
+          <SafeMarkdown>{md}</SafeMarkdown>
         </article>
       </main>
       <CompanyFooter />

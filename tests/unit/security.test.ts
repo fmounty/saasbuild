@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { __resetMemoryLimiter, limit, limitAll, LIMITS } from "@/lib/security/ratelimit";
+import { __resetMemoryLimiter, limit, limitAll, LIMITS, used } from "@/lib/security/ratelimit";
 import { buildCsp, SECURITY_HEADERS, makeNonce } from "@/lib/security/headers";
 import { hardenCookie } from "@/lib/supabase/cookies";
 import { roleAtLeast } from "@/lib/auth/roles";
@@ -17,6 +17,23 @@ describe("rate limits (SECURITY_RULES §4)", () => {
     for (let i = 0; i < 5; i++) expect((await limit("signup:ip", "9.9.9.9")).success).toBe(true);
     expect((await limit("signup:ip", "9.9.9.9")).success).toBe(false);
     expect((await limit("signup:ip", "8.8.8.8")).success).toBe(true);
+  });
+
+  it("SEC-15: the 11th 2FA/recovery attempt in 15 minutes is refused", async () => {
+    for (let i = 0; i < 10; i++) expect((await limit("verify:user", "u1")).success).toBe(true);
+    expect((await limit("verify:user", "u1")).success).toBe(false);
+  });
+
+  it("LOG-22: failure counter can be read without counting, so the captcha threshold is exact", async () => {
+    expect(await used("login:fail_email", "a@b.c")).toBe(0);
+    for (let i = 0; i < 3; i++) await limit("login:fail_email", "a@b.c");
+    expect(await used("login:fail_email", "a@b.c")).toBe(3);
+    expect(await used("login:fail_email", "a@b.c")).toBe(3); // reading twice doesn't add
+    expect(await used("login:fail_email", "other@b.c")).toBe(0); // per email, any IP
+  });
+
+  it("SEC-16: sensitive account changes are capped at 10 an hour and fail closed", async () => {
+    expect(LIMITS["sensitive:user"]).toMatchObject({ limit: 10, window: "1 h", failClosed: true });
   });
 
   it("limitAll reports which limit failed", async () => {

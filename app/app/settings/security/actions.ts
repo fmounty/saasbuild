@@ -62,6 +62,8 @@ export async function confirmEnrolment(_prev: EnrolState, formData: FormData): P
 export async function regenerateRecoveryCodes(): Promise<EnrolState> {
   const s = await requireUser();
   if (s.aal !== "aal2") return fail("Set up an authenticator first.");
+  const rl = await limit("sensitive:user", s.userId); // SEC-16: 10 argon2id hashes per call
+  if (!rl.success) return busy(retryAfterSeconds(rl));
   const codes = await issueRecoveryCodes(s.userId);
   await audit("auth.recovery_codes.regenerated", { actorId: s.userId });
   return { status: "codes", codes };
@@ -74,19 +76,29 @@ export async function removeFactor(_prev: FormState, formData: FormData): Promis
   if (s.aal !== "aal2") return fail("Verify with your authenticator first.");
   const parsed = RemoveInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail("Something went wrong. Please refresh and try again.");
+  const rl = await limit("sensitive:user", s.userId); // SEC-16
+  if (!rl.success) return busy(retryAfterSeconds(rl));
 
-  // LOG-31: owners and platform admins can't drop to zero factors.
   const { data: list } = await s.supabase.auth.mfa.listFactors();
   const verified = list?.totp ?? [];
-  if (verified.length <= 1 && (await mustKeepMfa(s.userId))) {
+  if (!verified.some((f) => f.id === parsed.data.factorId)) {
+    return fail("That authenticator wasn't found. Please refresh and try again.");
+  }
+  const isLast = verified.length === 1;
+  // LOG-31: owners and platform admins can't drop to zero factors.
+  if (isLast && (await mustKeepMfa(s.userId))) {
     return fail("Workspace owners and admins must keep two-factor authentication on. Add another authenticator first.");
   }
   const { error } = await s.supabase.auth.mfa.unenroll({ factorId: parsed.data.factorId });
   if (error) return fail("Couldn't remove that authenticator. Please try again.");
-  if (verified.length <= 1) await createAdminClient().from("recovery_codes").delete().eq("user_id", s.userId);
+  if (isLast) {
+    const { error: delErr } = await createAdminClient().from("recovery_codes").delete().eq("user_id", s.userId);
+    if (delErr) console.error("[mfa] recovery code cleanup failed", delErr.code);
+  }
+  await s.supabase.auth.signOut({ scope: "others" }); // LOG-07: a stolen session elsewhere stops working
   await audit("auth.mfa.removed", { actorId: s.userId, target: parsed.data.factorId });
   revalidatePath("/app/settings/security");
-  return { status: "ok", message: "Authenticator removed." };
+  return { status: "ok", message: "Authenticator removed. Your other devices were signed out." };
 }
 
 async function mustKeepMfa(userId: string): Promise<boolean> {

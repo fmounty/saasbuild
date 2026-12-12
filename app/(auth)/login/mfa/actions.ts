@@ -58,7 +58,12 @@ export async function redeemRecoveryCode(_prev: FormState, formData: FormData): 
     return fail("That recovery code is wrong or has already been used.", "recovery_code");
   }
   // LOG-35: the lost authenticator is removed; the user is sent to set up a new one straight away.
-  await removeAllTotpFactors(s.userId);
+  try {
+    await removeAllTotpFactors(s.userId);
+  } catch (e) {
+    console.error("[mfa] recovery cleanup failed", e instanceof Error ? e.message : e);
+    return fail("Something went wrong. Your recovery code was used. Please contact support so we can help you back in.");
+  }
   await s.supabase.auth.signOut({ scope: "others" });
   await audit("auth.recovery_code.used", { actorId: s.userId });
   redirect("/app/settings/security?reenrol=1");

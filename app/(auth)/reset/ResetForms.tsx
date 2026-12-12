@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Field, FormAlert, SubmitButton, Turnstile } from "@/components/forms";
+import { Field, FormAlert, FormScope, SubmitButton, Turnstile } from "@/components/forms";
 import { idle } from "@/lib/auth/form-state";
 import type { PolicyResult } from "@/lib/security/password-policy";
 import { requestReset, updatePassword } from "./actions";
@@ -11,10 +11,12 @@ export function RequestResetForm({ siteKey }: { siteKey?: string }) {
   if (state.status === "ok") return <FormAlert state={state} />;
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
-      <FormAlert state={state} />
-      <Field label="Email" name="email" type="email" autoComplete="email" required state={state} />
-      <Turnstile siteKey={siteKey} />
-      <SubmitButton pending={pending} pendingText="Sending…">Send reset link</SubmitButton>
+      <FormScope state={state}>
+        <FormAlert />
+        <Field label="Email" name="email" type="email" autoComplete="email" required />
+        <Turnstile siteKey={siteKey} />
+        <SubmitButton pending={pending} pendingText="Sending…">Send reset link</SubmitButton>
+      </FormScope>
     </form>
   );
 }
@@ -38,10 +40,11 @@ export function NewPasswordForm({ email }: { email?: string }) {
 
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
-      <FormAlert state={state} />
+      <FormScope state={state}>
+      <FormAlert />
       {/* Hidden username helps password managers save the new password against the right account */}
       <input type="email" name="username" autoComplete="username" value={email ?? ""} readOnly hidden />
-      <Field label="New password" name="password" type="password" autoComplete="new-password" required state={state}
+      <Field label="New password" name="password" type="password" autoComplete="new-password" required
         value={password} onChange={(e) => setPassword(e.target.value)}
         hint={
           <span aria-live="polite">
@@ -56,6 +59,7 @@ export function NewPasswordForm({ email }: { email?: string }) {
           </span>
         } />
       <SubmitButton pending={pending} pendingText="Saving…">Save new password</SubmitButton>
+      </FormScope>
     </form>
   );
 }

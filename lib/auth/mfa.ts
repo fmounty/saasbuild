@@ -48,9 +48,13 @@ export async function consumeRecoveryCode(userId: string, input: string): Promis
 /** After a recovery code is used: remove the lost authenticator so the user must enrol a new one (LOG-35). */
 export async function removeAllTotpFactors(userId: string) {
   const db = createAdminClient();
-  const { data } = await db.auth.admin.mfa.listFactors({ userId });
+  const { data, error } = await db.auth.admin.mfa.listFactors({ userId });
+  if (error) throw new Error("mfa_list_failed");
   for (const f of data?.factors ?? []) {
-    if (f.factor_type === "totp") await db.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+    if (f.factor_type !== "totp") continue;
+    const { error: delErr } = await db.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+    if (delErr) throw new Error("mfa_delete_failed");
   }
-  await db.from("recovery_codes").delete().eq("user_id", userId);
+  const { error: codesErr } = await db.from("recovery_codes").delete().eq("user_id", userId);
+  if (codesErr) throw new Error("recovery_codes_delete_failed");
 }

@@ -10,7 +10,7 @@ import { atLeast } from "@/lib/auth/timing";
 import { busy, fail, type FormState } from "@/lib/auth/form-state";
 import { checkPassword } from "@/lib/security/password-policy";
 import { checkBreached } from "@/lib/security/hibp";
-import { limitAll, retryAfterSeconds } from "@/lib/security/ratelimit";
+import { limit, limitAll, retryAfterSeconds } from "@/lib/security/ratelimit";
 import { clientIp, loadTestClientId } from "@/lib/security/request-context";
 import { verifyTurnstile } from "@/lib/security/turnstile";
 import { audit } from "@/lib/audit";
@@ -36,7 +36,6 @@ export async function requestReset(_prev: FormState, formData: FormData): Promis
 
   const supabase = await createClient({ forwardedFor: ip });
   await atLeast(450, supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    captchaToken: token,
     redirectTo: `${env().APP_ORIGIN}/auth/confirm`,
   }));
   return {
@@ -59,6 +58,8 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   }
   const parsed = UpdateInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail("Enter a new password.", "password");
+  const rl = await limit("sensitive:user", s.userId); // SEC-16
+  if (!rl.success) return busy(retryAfterSeconds(rl));
 
   const policy = checkPassword(parsed.data.password, { email: s.email });
   if (!policy.ok) {
@@ -67,6 +68,7 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   }
   const breach = await checkBreached(parsed.data.password);
   if (breach.breached === true) return fail("This password has appeared in a data breach. Please choose another.", "password");
+  if (breach.breached === null) console.warn("[reset] HIBP unavailable, continuing (LOG-13 fail-open)", breach.error);
 
   const { error } = await s.supabase.auth.updateUser({ password: parsed.data.password });
   if (error) {
