@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to public, extensions;
-select plan(22);
+select plan(26);
 -- pgTAP keeps its state in temp tables owned by the caller; let the API roles write to them
 -- so assertions still record while we impersonate `authenticated` / `anon`.
 do $g$ declare x record; begin
@@ -72,5 +72,14 @@ select throws_ok($$ update public.audit_log set action = 'tampered' $$, 'P0001',
 select throws_ok($$ delete from public.audit_log $$, 'P0001', 'audit_log is append-only',
                  'audit_log rejects deletes even for the owner');
 
+-- DAT-09: erasure works even though audit_log is append-only; only the ids are cleared.
+reset role;
+select throws_ok($$ update public.audit_log set actor_id = '00000000-0000-0000-0000-00000000000b' where actor_id = '00000000-0000-0000-0000-00000000000a' $$,
+                 'P0001', 'audit_log is append-only', 'audit rows cannot be re-attributed, even by the owner');
+select throws_ok($$ update public.audit_log set actor_id = null, action = 'x' where actor_id = '00000000-0000-0000-0000-00000000000a' $$,
+                 'P0001', 'audit_log is append-only', 'clearing the actor cannot smuggle in other changes');
+select lives_ok($$ delete from auth.users where id = '00000000-0000-0000-0000-00000000000a' $$, 'a user with audit history can be erased');
+select is((select count(*)::int from public.audit_log where action = 'workspace.create' and actor_id is null), 1,
+          'their audit rows stay, with the actor cleared');
 select * from finish();
 rollback;

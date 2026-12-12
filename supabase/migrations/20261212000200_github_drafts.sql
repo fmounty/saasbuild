@@ -62,12 +62,15 @@ create table public.drafts (
   created_at       timestamptz not null default now(),
   unique (pull_request_id, audience),
   foreign key (pull_request_id, workspace_id) references public.pull_requests (id, workspace_id) on delete cascade,
-  -- An approved draft always records who approved it and when (SEC-51).
-  check ((status = 'approved') = (approved_by is not null and approved_at is not null))
+  -- SEC-51: approved ⇔ approved_at set; approved_by is only ever set on an approved draft. approve_draft() always
+  -- records the approver; approved_by may later become null when that user is hard-deleted (DAT-09) — the
+  -- audit_log row keeps the approval on record.
+  check ((status = 'approved') = (approved_at is not null)),
+  check (approved_by is null or status = 'approved')
 );
 create index drafts_ws_status_idx on public.drafts (workspace_id, status, created_at desc);
 
--- Webhook idempotency (SEC-20): one row per successfully processed delivery. Retention: 30 days (DAT-04),
+-- Webhook idempotency (SEC-20): one row per successfully processed delivery. Retention: 30 days (DATA_RULES §1),
 -- purged by private.purge_webhook_deliveries() — scheduled with pg_cron in the launch checklist.
 create table public.webhook_deliveries (
   delivery_id  text primary key check (char_length(delivery_id) <= 100),
@@ -121,11 +124,12 @@ declare
   ws uuid;
 begin
   if uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
-  select d.workspace_id into ws from public.drafts d where d.id = p_draft_id and d.status = 'draft';
+  -- FOR UPDATE locks the row, so a concurrent approve/discard waits and then sees status <> 'draft' (no race).
+  select d.workspace_id into ws from public.drafts d where d.id = p_draft_id and d.status = 'draft' for update;
   if ws is null or not private.has_role(ws, 'editor') then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  update public.drafts set status = 'approved', approved_by = uid, approved_at = now() where id = p_draft_id;
+  update public.drafts set status = 'approved', approved_by = uid, approved_at = now() where id = p_draft_id and status = 'draft';
   insert into public.audit_log (workspace_id, actor_id, action, target) values (ws, uid, 'draft.approve', p_draft_id::text);
 end;
 $$;
@@ -137,11 +141,12 @@ declare
   ws uuid;
 begin
   if uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
-  select d.workspace_id into ws from public.drafts d where d.id = p_draft_id and d.status = 'draft';
+  -- FOR UPDATE locks the row, so a concurrent approve/discard waits and then sees status <> 'draft' (no race).
+  select d.workspace_id into ws from public.drafts d where d.id = p_draft_id and d.status = 'draft' for update;
   if ws is null or not private.has_role(ws, 'editor') then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  update public.drafts set status = 'discarded' where id = p_draft_id;
+  update public.drafts set status = 'discarded' where id = p_draft_id and status = 'draft';
   insert into public.audit_log (workspace_id, actor_id, action, target) values (ws, uid, 'draft.discard', p_draft_id::text);
 end;
 $$;

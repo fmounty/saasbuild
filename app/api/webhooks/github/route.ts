@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { limit } from "@/lib/security/ratelimit";
 import { parseMergedPullRequest, verifyGithubSignature } from "@/lib/github/webhook";
+import { readLimited } from "@/lib/http/read-limited";
+import { clientIp } from "@/lib/security/request-context";
 
 const MAX_BODY = 1024 * 1024; // pull_request payloads are far smaller
 const reply = (status: number, message: string) =>
@@ -10,7 +12,8 @@ const reply = (status: number, message: string) =>
 
 /**
  * Order matters (SEC-20):
- *  1. size cap → 2. signature (constant time, raw body) → 3. rate limit (only signed requests count, so
+ *  0. generous per-IP limit (caps unsigned junk without a shared bucket real deliveries could lose)
+ *  1. streamed size cap → 2. signature (constant time, raw body) → 3. rate limit (only signed requests count, so
  *  unsigned junk can't starve real GitHub deliveries) → 4. already processed? → 5. do the work, checking
  *  every write → 6. record the delivery ONLY after success, so a failure can be redelivered from GitHub.
  * Step 5 is idempotent (upsert on repository_id+number), so a race between two copies is harmless.
@@ -19,10 +22,12 @@ export async function POST(req: NextRequest) {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
   if (!secret) return reply(503, "Webhook not configured.");
 
+  if (!(await limit("webhook:ip", await clientIp())).success) return reply(429, "Slow down.");
+
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY) return reply(413, "Too large.");
-  const raw = await req.text();
-  if (raw.length > MAX_BODY) return reply(413, "Too large.");
+  const raw = await readLimited(req, MAX_BODY); // streamed: no buffering past the cap even without content-length
+  if (raw === null) return reply(413, "Too large.");
 
   if (!verifyGithubSignature(raw, req.headers.get("x-hub-signature-256"), secret)) return reply(401, "Bad signature.");
   if (!(await limit("webhook:github", "signed")).success) return reply(429, "Slow down.");

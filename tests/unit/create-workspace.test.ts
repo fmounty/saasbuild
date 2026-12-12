@@ -45,7 +45,7 @@ describe("createWorkspace", () => {
   it.each([
     [{ code: "23505" }, /already taken/],
     [{ code: "23514", message: 'violates check constraint "workspaces_slug_not_reserved"' }, /reserved/],
-    [{ code: "23514", message: 'violates check constraint "workspaces_slug_check"' }, /lowercase letters/],
+    [{ code: "23514", message: 'violates check constraint "workspaces_name_check"' }, /try again/],
     [{ code: "P0001", message: "workspace limit reached" }, /up to 5/],
     [{ code: "XX000", message: "boom" }, /try again/],
   ])("maps database error %j", async (err, msg) => {
