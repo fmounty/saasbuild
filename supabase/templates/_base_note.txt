@@ -1,0 +1,3 @@
+Email templates for Supabase Auth. Links go to our /auth/confirm page, which verifies the token
+server-side when the person presses a button (LOG-41). Copy these into the hosted project's
+Authentication → Email Templates for staging/production. A11Y-16: real text, plain structure.

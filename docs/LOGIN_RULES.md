@@ -40,7 +40,7 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 
 | ID | Rule |
 |---|---|
-| LOG-20 | Methods: email + password, or email OTP (6-digit code, 10-minute expiry, single use). |
+| LOG-20 | Methods: email + password, or email OTP (6-digit code, 30-minute expiry, single use). Supabase uses one expiry for every email code and link, so all are 30 minutes. |
 | LOG-21 | Errors are always "Email or password is incorrect". Timing is equalised by doing a dummy hash on unknown emails. |
 | LOG-22 | Turnstile is required after 3 failures for that email (SEC-11). |
 | LOG-23 | If the user has TOTP enrolled, the session is `aal1` until the TOTP code is verified (`aal2`). App routes require `aal2` whenever a factor exists. |
@@ -52,10 +52,10 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 |---|---|
 | LOG-30 | 2FA uses **TOTP** (authenticator apps), via Supabase MFA. Users can register up to 2 factors (for example phone + backup device). |
 | LOG-31 | **Required** for workspace owners and platform admins (D2 in `ARCHITECTURE.md`). Optional but prompted for everyone else. |
-| LOG-32 | Enrolment shows a QR code plus a manual key, and needs one valid code to finish. Then we show **10 recovery codes** once, stored as hashes (argon2id). They're single-use and can be regenerated after re-verifying. |
+| LOG-32 | Enrolment shows a QR code plus a manual key, and needs one valid code to finish. Then we show **10 recovery codes** once (format `XXXX-XXXX-XXXX`, no look-alike characters), stored as argon2id hashes in `recovery_codes`. They're single-use and can be regenerated at `aal2`. Supabase's own recovery codes are still experimental; revisit when they're stable. |
 | LOG-33 | Email OTP is a *sign-in method* and an *email-verification method*, **not** a second factor. Someone who controls the inbox would otherwise pass both steps. |
 | LOG-34 | Code fields use `inputmode="numeric" autocomplete="one-time-code"` and accept paste. Brute-force limits come from SEC-15. |
-| LOG-35 | Lost device: recovery code → signed in at `aal2` → forced to re-enrol. No recovery codes left → support process with identity checks and a 72-hour hold, logged in `audit_log`. |
+| LOG-35 | Lost device: recovery code → the lost authenticator and remaining codes are removed, other sessions are signed out → the user lands on Security settings and must set up a new authenticator. No recovery codes left → support process with identity checks and a 72-hour hold, logged in `audit_log`. |
 | LOG-36 | Unenrolling a factor needs `aal2` plus an emailed confirmation. |
 
 ## 6. Password reset
@@ -63,7 +63,7 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 | ID | Rule |
 |---|---|
 | LOG-40 | Request form shows the same response for known and unknown emails. Rate-limited by SEC-13. |
-| LOG-41 | Reset link/code is single-use, expires in 30 minutes, and goes through our server route (PKCE flow), which sets the session cookie. Tokens never stay in the URL after landing. Response headers set `Referrer-Policy: no-referrer`. |
+| LOG-41 | Every emailed link (confirm, reset, email change) is single-use, expires in 30 minutes, and lands on our `/auth/confirm` page. The token is only used when the person presses the button there (a POST), so email scanners that pre-open links can't burn it. Our server verifies it with `verifyOtp({ token_hash })`, which also works when the link is opened on another device, then sets the HttpOnly session cookie and redirects so the token leaves the URL. The page sends `Referrer-Policy: no-referrer`. |
 | LOG-42 | A new password goes through the full policy + leak check (LOG-10…13). |
 | LOG-43 | If TOTP is enrolled, a reset still needs the TOTP code (or a recovery code) before the account is usable at `aal2`. |
 | LOG-44 | After a reset, all sessions are revoked and the user gets a confirmation email. |

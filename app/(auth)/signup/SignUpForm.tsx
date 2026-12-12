@@ -39,7 +39,7 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
         <h2 className="text-lg font-semibold">Check your inbox</h2>
         <p className="mt-2 text-muted">
           If <strong className="text-fg">{email}</strong> can be used for a new account, we&apos;ve sent a link to
-          confirm it. The link expires in 1 hour.
+          confirm it. The link expires in 30 minutes.
         </p>
       </div>
     );

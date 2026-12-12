@@ -11,14 +11,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  SUPABASE_URL: http://127.0.0.1:54321
-  SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_000
-
 jobs:
   quality:
     name: lint · typecheck · unit · build · bundle
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: http://127.0.0.1:54321
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -49,6 +48,21 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with: { version: latest }
+      - name: Start local Supabase (auth + Mailpit) for the full account journey
+        run: |
+          supabase start
+          supabase status -o env > /tmp/sb.env
+          echo "Variables available (names only):"; cut -d= -f1 /tmp/sb.env
+          get() { for k in "$@"; do v=$(grep -E "^$k=" /tmp/sb.env | head -1 | cut -d= -f2- | tr -d '"'); [ -n "$v" ] && { echo "$v"; return; }; done; }
+          {
+            echo "SUPABASE_URL=$(get API_URL)"
+            echo "SUPABASE_PUBLISHABLE_KEY=$(get PUBLISHABLE_KEY ANON_KEY)"
+            echo "SUPABASE_SECRET_KEY=$(get SECRET_KEY SERVICE_ROLE_KEY)"
+            echo "MAILPIT_URL=$(get MAILPIT_URL INBUCKET_URL)"
+            echo "SUPABASE_E2E=1"
+          } >> "$GITHUB_ENV"
       - run: npm run build
       - run: npm run test:e2e
       - if: failure()

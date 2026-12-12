@@ -23,7 +23,9 @@ export default defineConfig({
     env: {
       SUPABASE_URL: process.env.SUPABASE_URL ?? "http://127.0.0.1:54321",
       SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_test_key_000000",
+      ...(process.env.SUPABASE_SECRET_KEY ? { SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY } : {}),
       APP_ENV: "local",
+      APP_ORIGIN: `http://localhost:${PORT}`,
     },
   },
 });

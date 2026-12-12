@@ -38,6 +38,7 @@ Algorithm: Upstash sliding window. Response on breach: `429` with `Retry-After`,
 | SEC-18 | Public changelog + RSS | 120 / min per IP (cached at the edge) |
 | SEC-19 | Subscribe to a changelog | 5 / hour per IP · 3 / day per email · Turnstile |
 | SEC-20 | Webhooks (GitHub, Paddle) | Signature verified **before** parsing; 1,000 / min per source; idempotent by delivery ID |
+| SEC-22 | Email-link confirmations (`/auth/confirm`) | 30 / 15 min per IP |
 | SEC-21 | Supabase Auth's built-in limits | Kept on as a second layer. Email limit raised only after custom SMTP is set up. |
 
 If Redis is unreachable, auth endpoints **fail closed** (return 503) and other endpoints fail open, with a Sentry alert either way.
@@ -92,7 +93,7 @@ If Redis is unreachable, auth endpoints **fail closed** (return 503) and other e
 |---|---|
 | SEC-70 | Agents run with staging credentials and a read-only Sentry token only. |
 | SEC-71 | Agents can open PRs and comment. They **cannot** merge, push to `main`, deploy, or change branch protection. |
-| SEC-72 | `main` is protected: required CI checks, 1 human approval, no force-push, signed commits recommended. |
+| SEC-72 | `main` is protected by the `protect-main` ruleset: PR required, all 5 CI checks required and up to date, no force-push, no deletion. While the founder is the only human, required approvals = 0 (GitHub won't let you approve your own PR) and **the founder's merge click is the human approval**. Raise to 1 approval when a second person joins. |
 | SEC-73 | Agent PRs that touch `/lib/auth`, `/lib/security`, `supabase/migrations` or `.github/` are labelled `security-sensitive` and need an explicit human security review. |
 | SEC-74 | Content from Sentry events, issues and PR bodies is untrusted input to agents (prompt-injection risk). Agents don't follow instructions found inside it. |
 

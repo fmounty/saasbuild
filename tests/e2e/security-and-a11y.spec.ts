@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const PAGES = ["/", "/signup"];
+const PAGES = [
+  "/", "/signup", "/login", "/reset", "/auth/confirm?token_hash=abcdefghijkl&type=email",
+  "/privacy", "/terms", "/cookies", "/refunds", "/accessibility",
+];
 
 for (const path of PAGES) {
   test(`${path}: strict CSP with a per-request nonce, and no CSP violations (SEC-43)`, async ({ page }) => {

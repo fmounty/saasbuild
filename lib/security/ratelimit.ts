@@ -23,6 +23,8 @@ export const LIMITS = {
   "otp_send:email": { limit: 5, window: "1 h", failClosed: true },
   "otp_send:ip": { limit: 20, window: "1 h", failClosed: true },
   "verify:user": { limit: 10, window: "15 m", failClosed: true }, // SEC-15
+  "verify:email": { limit: 10, window: "15 m", failClosed: true }, // SEC-15 (email OTP, before a session exists)
+  "confirm:ip": { limit: 30, window: "15 m", failClosed: true }, // SEC-22 email-link confirmations
   "app:user": { limit: 120, window: "1 m", failClosed: false }, // SEC-16
   "subscribe:ip": { limit: 5, window: "1 h", failClosed: true }, // SEC-19
 } as const satisfies Record<string, Spec>;

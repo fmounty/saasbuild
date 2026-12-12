@@ -7,6 +7,8 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Legal pages read docs/legal at runtime; ship those files with the server bundle.
+  outputFileTracingIncludes: { "/*": ["./docs/legal/**"] },
   reactStrictMode: true,
   turbopack: {
     rules: {
