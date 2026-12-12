@@ -169,14 +169,16 @@ test("sign up → confirm → 2FA → sign in with 2FA → recovery code → pas
 
   // LOG-31: an admin with no 2FA can't use anything else until they set it up again
   await page.goto("/app");
-  await expect(page).toHaveURL(/\/app\/settings\/security\?required=1/);
+  await expect(page).toHaveURL(/\/app\/settings\/security\?next=%2Fapp/);
   await expect(page.getByRole("alert").filter({ hasText: "need two-factor authentication" })).toBeVisible();
+  await axe(page, "security (2FA required)");
   await page.getByRole("button", { name: "Set up an authenticator app" }).click();
   const secret2 = (await page.locator("code").first().innerText()).trim();
   await page.getByLabel("6-digit code").fill(generateSync({ secret: secret2 }));
   await page.getByRole("button", { name: "Turn on two-factor authentication" }).click();
   await expect(page.getByRole("heading", { name: "Save your recovery codes" })).toBeVisible();
-  await page.goto("/app");
+  await page.getByLabel("I've saved these codes somewhere safe.").check();
+  await page.getByRole("link", { name: "Continue" }).click(); // back to where they were going
   await expect(page).toHaveURL(/\/app$/);
   await signOut(page);
 

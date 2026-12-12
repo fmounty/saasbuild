@@ -26,7 +26,8 @@ export const LIMITS = {
   "otp_send:email": { limit: 5, window: "1 h", failClosed: true },
   "otp_send:ip": { limit: 20, window: "1 h", failClosed: true },
   "verify:user": { limit: 10, window: "15 m", failClosed: true }, // SEC-15
-  "verify:email": { limit: 10, window: "15 m", failClosed: true }, // SEC-15 (email OTP, before a session exists)
+  "verify:email": { limit: 10, window: "15 m", failClosed: true }, // SEC-15 email OTP, keyed email+IP
+  "verify:email_any": { limit: 30, window: "15 m", failClosed: true }, // SEC-15 per-account ceiling across all IPs
   "confirm:ip": { limit: 30, window: "15 m", failClosed: true }, // SEC-22 email-link confirmations
   "app:user": { limit: 120, window: "1 m", failClosed: false }, // SEC-16
   "sensitive:user": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: password change, 2FA changes, new recovery codes
@@ -56,7 +57,17 @@ export function __resetMemoryLimiter() {
 }
 /** §4: every breach goes to the audit log (no keys stored: they hold emails/IPs). Fire-and-forget. */
 function recordBreach(name: LimitName) {
-  void import("@/lib/audit").then((m) => m.audit(`ratelimit.${name}`)).catch(() => {});
+  const write = () => import("@/lib/audit").then((m) => m.audit(`ratelimit.${name}`)).catch(() => {});
+  // Inside a request, after() keeps the write alive past the response on Vercel; elsewhere (tests) just fire it.
+  import("next/server")
+    .then(({ after }) => {
+      try {
+        after(write);
+      } catch {
+        void write();
+      }
+    })
+    .catch(() => void write());
 }
 
 function memoryLimit(name: LimitName, key: string, now = Date.now()): LimitResult {
