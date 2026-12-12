@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Pressable } from "@/components/motion/Pressable";
+import { Turnstile } from "@/components/forms";
 import type { PolicyResult } from "@/lib/security/password-policy";
 import { signUp, type SignUpState } from "./actions";
 
@@ -20,6 +21,10 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
   const [checked, setPolicy] = useState<PolicyResult | null>(null);
   const policy = password ? checked : null;
   const ids = { email: useId(), pw: useId(), pwHelp: useId(), err: useId(), terms: useId() };
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (state.status === "error" || state.status === "busy") alertRef.current?.focus(); // A11Y-04
+  }, [state]);
 
   // The strength dictionary is large; load it only once someone starts typing a password.
   useEffect(() => {
@@ -39,7 +44,7 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
         <h2 className="text-lg font-semibold">Check your inbox</h2>
         <p className="mt-2 text-muted">
           If <strong className="text-fg">{email}</strong> can be used for a new account, we&apos;ve sent a link to
-          confirm it. The link expires in 1 hour.
+          confirm it. The link expires in 30 minutes.
         </p>
       </div>
     );
@@ -51,13 +56,13 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
   return (
     <form action={action} noValidate className="flex flex-col gap-5" aria-describedby={error ? ids.err : undefined}>
       {(error || state.status === "busy") && (
-        <p id={ids.err} role="alert" className="rounded-[var(--r-sm)] border border-danger px-3 py-2 text-danger">
+        <p ref={alertRef} tabIndex={-1} id={ids.err} role="alert" className="rounded-[var(--r-sm)] border border-danger px-3 py-2 text-danger">
           {error ? error.message : `We're busy right now. Please try again in ${state.status === "busy" ? state.retryAfter : 30} seconds.`}
         </p>
       )}
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={ids.email} className="font-medium">Work email</label>
+        <label htmlFor={ids.email} className="font-medium">Work email <span className="font-normal text-muted">(required)</span></label>
         <input
           id={ids.email}
           name="email"
@@ -74,7 +79,7 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={ids.pw} className="font-medium">Password</label>
+        <label htmlFor={ids.pw} className="font-medium">Password <span className="font-normal text-muted">(required)</span></label>
         <div className="flex gap-2">
           <input
             id={ids.pw}
@@ -116,7 +121,7 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
           className="mt-1 size-5" />
         <label htmlFor={ids.terms}>
           I agree to the <a href="/terms" className="underline">Terms of Service</a> and have read the{" "}
-          <a href="/privacy" className="underline">Privacy Policy</a>.
+          <a href="/privacy" className="underline">Privacy Policy</a>. <span className="font-normal text-muted">(required)</span>
         </label>
       </div>
 
@@ -125,9 +130,7 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
         <label htmlFor="marketing">Send me occasional product news. Unsubscribe any time. (Optional)</label>
       </div>
 
-      {turnstileSiteKey && (
-        <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-appearance="interaction-only" />
-      )}
+      <Turnstile siteKey={turnstileSiteKey} />
 
       <Pressable
         type="submit"

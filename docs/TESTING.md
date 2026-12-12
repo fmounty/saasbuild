@@ -7,7 +7,7 @@
 | Unit | Vitest | every PR | password policy, rate-limit keys, sanitiser, radius maths, AI schema validation |
 | DB | pgTAP via Supabase CLI | every PR | RLS isolation per table, helper functions, append-only audit log |
 | Integration | Vitest + local Supabase (Docker) + Mailpit | every PR | auth flows, webhooks (signed fixtures), Paddle entitlements |
-| E2E | Playwright + `@axe-core/playwright` | every PR (Vercel preview / local) | sign-up → MFA → connect GitHub (mocked) → approve → publish; accessibility scan per page; keyboard-only paths |
+| E2E | Playwright + `@axe-core/playwright` | every PR | accessibility scan per page; keyboard-only paths; plus a full account journey against a real local Supabase stack + Mailpit (`auth-flow.spec.ts`): sign up → confirm → 2FA → sign in with 2FA → recovery code → password reset |
 | Security | gitleaks, `npm audit`, osv-scanner, Semgrep/CodeQL, licence check | every PR | SEC-01, SEC-60–64 |
 | Load | k6 | on demand + nightly against **staging only** | §5 |
 | AI evals | Vitest + fixture PRs | PRs touching `/lib/ai` | output schema, tone, prompt-injection fixtures |

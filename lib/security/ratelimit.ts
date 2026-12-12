@@ -15,6 +15,9 @@ export const LIMITS = {
   "global:ip": { limit: 300, window: "1 m", failClosed: false }, // SEC-10
   "login:email_ip": { limit: 5, window: "15 m", failClosed: true }, // SEC-11
   "login:ip": { limit: 20, window: "15 m", failClosed: true },
+  // Counts FAILED sign-ins per email across all IPs. Never blocks by itself (no lockout DoS);
+  // after 3 failures Turnstile is required for that email (LOG-22).
+  "login:fail_email": { limit: 1000, window: "15 m", failClosed: true },
   "signup:ip": { limit: 5, window: "1 h", failClosed: true }, // SEC-12
   "signup:global": { limit: 300, window: "1 m", failClosed: true },
   "reset:email": { limit: 3, window: "1 h", failClosed: true }, // SEC-13
@@ -23,7 +26,10 @@ export const LIMITS = {
   "otp_send:email": { limit: 5, window: "1 h", failClosed: true },
   "otp_send:ip": { limit: 20, window: "1 h", failClosed: true },
   "verify:user": { limit: 10, window: "15 m", failClosed: true }, // SEC-15
+  "verify:email": { limit: 10, window: "15 m", failClosed: true }, // SEC-15 (email OTP, before a session exists)
+  "confirm:ip": { limit: 30, window: "15 m", failClosed: true }, // SEC-22 email-link confirmations
   "app:user": { limit: 120, window: "1 m", failClosed: false }, // SEC-16
+  "sensitive:user": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: password change, 2FA changes, new recovery codes
   "subscribe:ip": { limit: 5, window: "1 h", failClosed: true }, // SEC-19
 } as const satisfies Record<string, Spec>;
 
@@ -78,6 +84,21 @@ function upstash(name: LimitName): Ratelimit | undefined {
     limiters.set(name, rl);
   }
   return rl;
+}
+
+/** How many hits are already recorded in the window, without adding one. */
+export async function used(name: LimitName, key: string): Promise<number> {
+  const rl = upstash(name);
+  if (!rl) {
+    const span = windowMs(LIMITS[name].window);
+    return (memory.get(`${name}:${key}`) ?? []).filter((t) => t > Date.now() - span).length;
+  }
+  try {
+    const { remaining } = await rl.getRemaining(key);
+    return LIMITS[name].limit - remaining;
+  } catch {
+    return LIMITS[name].failClosed ? LIMITS[name].limit : 0;
+  }
 }
 
 export async function limit(name: LimitName, key: string): Promise<LimitResult> {

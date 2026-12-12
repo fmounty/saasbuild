@@ -2,8 +2,8 @@ import "server-only";
 import { env } from "@/lib/env";
 
 /**
- * Server-side Turnstile check (SEC-12/19). Supabase Auth also verifies the same token when CAPTCHA
- * protection is enabled in the dashboard, so a direct API call can't skip it either.
+ * Server-side Turnstile check (SEC-12/19/22). This is the ONLY verifier: tokens are single-use, so
+ * Supabase's own CAPTCHA setting must stay OFF (SEC-21, LOG-22). Don't turn it on.
  * Locally, with no secret configured, verification is skipped. Production refuses to boot without one (lib/env.ts).
  */
 export async function verifyTurnstile(token: string | null | undefined, ip: string): Promise<boolean> {

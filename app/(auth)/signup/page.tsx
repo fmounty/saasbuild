@@ -17,7 +17,7 @@ export default async function SignUpPage() {
         Already have an account? <a href="/login" className="text-accent underline">Sign in</a>
       </p>
       {siteKey && (
-        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" nonce={nonce} />
+        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" nonce={nonce} />
       )}
     </main>
   );

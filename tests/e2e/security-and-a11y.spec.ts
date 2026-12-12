@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const PAGES = ["/", "/signup"];
+const PAGES = [
+  "/", "/signup", "/login", "/reset", "/auth/confirm?token_hash=abcdefghijkl&type=email",
+  "/privacy", "/terms", "/cookies", "/refunds", "/accessibility",
+];
 
 for (const path of PAGES) {
   test(`${path}: strict CSP with a per-request nonce, and no CSP violations (SEC-43)`, async ({ page }) => {
@@ -18,7 +21,9 @@ for (const path of PAGES) {
     const second = await page.request.get(path);
     expect(second.headers()["content-security-policy"]).not.toContain(nonce); // fresh per request
 
-    await page.waitForLoadState("networkidle");
+    // Not "networkidle": third-party widgets (Turnstile) keep polling forever.
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(750);
     expect(violations).toEqual([]);
   });
 
@@ -26,7 +31,8 @@ for (const path of PAGES) {
     const h = (await request.get(path)).headers();
     expect(h["strict-transport-security"]).toContain("max-age=63072000");
     expect(h["x-content-type-options"]).toBe("nosniff");
-    expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    // LOG-41: pages that can carry a one-time token in the URL send no referrer at all
+    expect(h["referrer-policy"]).toBe(path.startsWith("/auth/confirm") ? "no-referrer" : "strict-origin-when-cross-origin");
     expect(h["x-frame-options"]).toBe("DENY");
     expect(h["x-powered-by"]).toBeUndefined();
   });
@@ -71,9 +77,9 @@ test.describe("sign-up form", () => {
 
   test("live password checklist reflects the shared policy (LOG-12)", async ({ page }) => {
     await page.goto("/signup");
-    await page.getByLabel("Password", { exact: true }).fill("short");
+    await page.getByLabel("Password (required)", { exact: true }).fill("short");
     await expect(page.getByText("At least 12 characters (not met yet)")).toBeVisible();
-    await page.getByLabel("Password", { exact: true }).fill("violet tram oyster lantern");
+    await page.getByLabel("Password (required)", { exact: true }).fill("violet tram oyster lantern");
     await expect(page.getByText("At least 12 characters (met)")).toBeVisible();
     await expect(page.getByText("Hard to guess (met)")).toBeVisible();
   });
@@ -81,7 +87,7 @@ test.describe("sign-up form", () => {
   test("the server rejects a weak password even if the browser check is bypassed", async ({ page }) => {
     await page.goto("/signup");
     await page.getByLabel("Work email").fill("dev@example.com");
-    await page.getByLabel("Password", { exact: true }).fill("password123456");
+    await page.getByLabel("Password (required)", { exact: true }).fill("password123456");
     await page.getByLabel(/I agree to the/).check();
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText(/Password/);
@@ -90,7 +96,7 @@ test.describe("sign-up form", () => {
   test("terms must be accepted; the error is announced", async ({ page }) => {
     await page.goto("/signup");
     await page.getByLabel("Work email").fill("dev@example.com");
-    await page.getByLabel("Password", { exact: true }).fill("violet tram oyster lantern");
+    await page.getByLabel("Password (required)", { exact: true }).fill("violet tram oyster lantern");
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText("agree to the Terms");
   });

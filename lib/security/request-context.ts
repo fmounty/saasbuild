@@ -4,11 +4,14 @@ import { env } from "@/lib/env";
 
 /**
  * Client IP as seen by Vercel. `x-real-ip` is set by Vercel's edge and can't be spoofed by the client.
- * Locally there is no proxy, so we fall back to the first X-Forwarded-For hop.
  */
 export async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "0.0.0.0";
+  const real = h.get("x-real-ip");
+  if (real) return real;
+  // X-Forwarded-For can be set by the client, so it's only trusted in local development (and tests).
+  if (env().APP_ENV === "local") return h.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
+  return "0.0.0.0"; // unknown: every such request shares one bucket, which fails safe
 }
 
 /** DAT-05: IPs are stored only as salted SHA-256 hashes. */

@@ -15,16 +15,31 @@ export type Session = {
   supabase: Awaited<ReturnType<typeof createClient>>;
 };
 
+/**
+ * MFA status from the SERVER, never from the session cookie. supabase-js's no-argument
+ * getAuthenticatorAssuranceLevel() reads the factor list from the cookie's cached user, which can be
+ * stale, or edited by the user on their own device to skip 2FA. Passing the (signed) access token
+ * makes it re-fetch the user from Supabase. The aal claim itself comes from the signed JWT.
+ */
+export async function freshAssurance(supabase: Session["supabase"]) {
+  const { data: s } = await supabase.auth.getSession();
+  if (!s.session) return null;
+  const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(s.session.access_token);
+  return error ? null : data;
+}
+
 /** Validates the user with Supabase (LOG-03: getUser, never a bare cookie decode). */
 export async function requireUser(opts: { allowAal1?: boolean } = {}): Promise<Session> {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new AuthzError("unauthenticated");
 
-  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  const current = aal?.currentLevel === "aal2" ? "aal2" : "aal1";
+  const aal = await freshAssurance(supabase);
+  // Fail CLOSED: if the server lookup fails we can't know whether 2FA is required (LOG-23).
+  if (!aal) throw new AuthzError("unauthenticated");
+  const current = aal.currentLevel === "aal2" ? "aal2" : "aal1";
   // LOG-23: if the user has a TOTP factor, they must have verified it this session.
-  if (!opts.allowAal1 && aal?.nextLevel === "aal2" && current !== "aal2") {
+  if (!opts.allowAal1 && aal.nextLevel === "aal2" && current !== "aal2") {
     throw new AuthzError("mfa_required");
   }
   return { userId: data.user.id, email: data.user.email, aal: current, supabase };

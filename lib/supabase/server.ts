@@ -8,7 +8,7 @@ import { hardenCookie } from "./cookies";
  * The ONLY Supabase client the app uses for user requests (LOG-02). Server Components,
  * Server Actions and Route Handlers only. The session lives in HttpOnly cookies (LOG-01).
  */
-export async function createClient(opts: { forwardedFor?: string; captchaToken?: string } = {}) {
+export async function createClient(opts: { forwardedFor?: string } = {}) {
   const cookieStore = await cookies();
   const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = env();
 
