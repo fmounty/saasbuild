@@ -114,7 +114,8 @@ export async function verifyEmailCode(_prev: FormState, formData: FormData): Pro
   if (!parsed.success) return fail("Enter the 6-digit code from the email.", "code");
   const ip = await clientIp();
   const rl = await limitAll([
-    ["verify:email", parsed.data.email],
+    ["verify:email", `${parsed.data.email}|${(await loadTestClientId()) ?? ip}`], // per email+IP
+    ["verify:email_any", parsed.data.email], // per-account ceiling: a botnet can't get 10 guesses per IP
     ["login:ip", (await loadTestClientId()) ?? ip],
   ]);
   if (!rl.success) return busy(retryAfterSeconds(rl));

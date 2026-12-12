@@ -51,7 +51,7 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 | ID | Rule |
 |---|---|
 | LOG-30 | 2FA uses **TOTP** (authenticator apps), via Supabase MFA. Users can register up to 2 factors (for example phone + backup device). |
-| LOG-31 | **Required** for workspace owners and platform admins (D2 in `ARCHITECTURE.md`). Optional but prompted for everyone else. |
+| LOG-31 | **Required** for workspace owners and platform admins (D2 in `ARCHITECTURE.md`). Optional but prompted for everyone else. Enforced server-side: `requireUser` blocks an owner/admin with no verified factor from everything except the Security page, and they can't remove their last factor. |
 | LOG-32 | Enrolment shows a QR code plus a manual key, and needs one valid code to finish. Then we show **10 recovery codes** once (format `XXXX-XXXX-XXXX`, no look-alike characters), stored as argon2id hashes in `recovery_codes`. They're single-use and can be regenerated at `aal2`. Supabase's own recovery codes are still experimental; revisit when they're stable. |
 | LOG-33 | Email OTP is a *sign-in method* and an *email-verification method*, **not** a second factor. Someone who controls the inbox would otherwise pass both steps. |
 | LOG-34 | Code fields use `inputmode="numeric" autocomplete="one-time-code"` and accept paste. Brute-force limits come from SEC-15. |
@@ -73,4 +73,4 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 - Paste and autofill are always allowed. Errors are announced (`aria-live="polite"`) and linked to their fields.
 
 ## 8. Tests that prove these rules (Phase 2)
-`auth.cookie.spec` (HttpOnly/Secure/SameSite flags; nothing in localStorage after login) · `auth.enumeration.spec` · `auth.ratelimit.spec` (6th login → 429) · `auth.mfa.spec` (aal1 can't reach /app; admin needs aal2) · `password-policy.test` (shared rules, HIBP mocked) · `reset.spec` (token single-use, expiry, sessions revoked).
+`auth.cookie.spec` (HttpOnly/Secure/SameSite flags; nothing in localStorage after login) · `auth.enumeration.spec` · `auth.ratelimit.spec` (6th login → "too many attempts") · `auth.mfa.spec` (aal1 can't reach /app; admin needs aal2) · `password-policy.test` (shared rules, HIBP mocked) · `reset.spec` (token single-use, expiry, sessions revoked).

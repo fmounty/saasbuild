@@ -82,7 +82,7 @@ async function signOut(page: Page) {
 
 test("sign up → confirm → 2FA → sign in with 2FA → recovery code → password reset", async ({ page, context, baseURL }, info) => {
   test.skip(info.project.name !== "chromium", "runs once");
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const email = `journey-${Date.now()}@example.com`;
   const password = `violet tram oyster ${Math.random().toString(36).slice(2, 8)}`;
   const newPassword = `amber kettle meadow ${Math.random().toString(36).slice(2, 8)}`;
@@ -166,6 +166,20 @@ test("sign up → confirm → 2FA → sign in with 2FA → recovery code → pas
   await page.getByRole("button", { name: "Use recovery code" }).click();
   await expect(page).toHaveURL(/\/app\/settings\/security\?reenrol=1/);
   await expect(page.getByText("Two-factor authentication is")).toContainText("off");
+
+  // LOG-31: an admin with no 2FA can't use anything else until they set it up again
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/app\/settings\/security\?next=%2Fapp/);
+  await expect(page.getByRole("alert").filter({ hasText: "need two-factor authentication" })).toBeVisible();
+  await axe(page, "security (2FA required)");
+  await page.getByRole("button", { name: "Set up an authenticator app" }).click();
+  const secret2 = (await page.locator("code").first().innerText()).trim();
+  await page.getByLabel("6-digit code").fill(generateSync({ secret: secret2 }));
+  await page.getByRole("button", { name: "Turn on two-factor authentication" }).click();
+  await expect(page.getByRole("heading", { name: "Save your recovery codes" })).toBeVisible();
+  await page.getByLabel("I've saved these codes somewhere safe.").check();
+  await page.getByRole("link", { name: "Continue" }).click(); // back to where they were going
+  await expect(page).toHaveURL(/\/app$/);
   await signOut(page);
 
   // 6. Password reset by email (LOG-40…44)
@@ -176,6 +190,10 @@ test("sign up → confirm → 2FA → sign in with 2FA → recovery code → pas
   await expect(page.getByRole("status")).toContainText("If");
   await page.goto(linkFrom(await latestEmail(email, /Reset your Mergeletter password/, before - 1000), baseURL!));
   await page.getByRole("button", { name: "Continue" }).click();
+  // LOG-43: the reset link alone isn't enough when 2FA is on
+  await expect(page).toHaveURL(/\/login\/mfa\?next=%2Freset%2Fupdate/);
+  await page.getByLabel("Authentication code").fill(await freshTotp(secret2));
+  await page.getByRole("button", { name: "Verify" }).click();
   await expect(page).toHaveURL(/\/reset\/update/);
   await axe(page, "/reset/update");
   await page.getByLabel("New password").fill("password123456"); // weak → refused by the server policy
@@ -190,5 +208,8 @@ test("sign up → confirm → 2FA → sign in with 2FA → recovery code → pas
   await signIn(page, email, password);
   await expect(page.locator("form").getByRole("alert")).toHaveText("Email or password is incorrect.");
   await signIn(page, email, newPassword);
+  await expect(page).toHaveURL(/\/login\/mfa/);
+  await page.getByLabel("Authentication code").fill(await freshTotp(secret2));
+  await page.getByRole("button", { name: "Verify" }).click();
   await expect(page).toHaveURL(/\/app$/);
 });

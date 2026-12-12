@@ -13,7 +13,7 @@ import { audit } from "@/lib/audit";
 /** Second step of sign-in (LOG-23). Requires a first-factor session (aal1); SEC-15 limits apply. */
 async function session() {
   try {
-    return await requireUser({ allowAal1: true });
+    return await requireUser({ allowAal1: true, allowMissingMfa: true });
   } catch (e) {
     if (e instanceof AuthzError) redirect("/login");
     throw e;
@@ -28,15 +28,20 @@ export async function verifyTotp(_prev: FormState, formData: FormData): Promise<
   if (!parsed.success) return fail("Enter the 6-digit code from your authenticator app.", "code");
 
   const rl = await limit("verify:user", s.userId);
-  if (!rl.success) return busy(retryAfterSeconds(rl));
+  if (!rl.success) return busy(retryAfterSeconds(rl)); // SEC-15 lockout; the breach is audited by the limiter
 
   const { data: factors } = await s.supabase.auth.mfa.listFactors();
   const totps = factors?.totp ?? [];
   if (totps.length === 0) redirect(safeNext(parsed.data.next));
 
   // LOG-30: a backup authenticator must work too, so try each verified factor.
+  // SEC-15: every factor tried counts as one guess, so two factors don't double the guess budget.
   let ok = false;
-  for (const f of totps) {
+  for (const [i, f] of totps.entries()) {
+    if (i > 0) {
+      const again = await limit("verify:user", s.userId);
+      if (!again.success) return busy(retryAfterSeconds(again)); // lockout reached mid-way: say so
+    }
     const { error } = await s.supabase.auth.mfa.challengeAndVerify({ factorId: f.id, code: parsed.data.code });
     if (!error) { ok = true; break; }
   }

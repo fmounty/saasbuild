@@ -49,7 +49,7 @@ lint+typecheck ─┬─► unit ─┐
 
 | Metric | Pass |
 |---|---|
-| Bot requests receiving 429 | ≥ 99% after the limit |
+| Bot requests blocked (429 from the API, "busy" in the app) | ≥ 99% after the limit |
 | Legit users' p95 latency | within 20% of the Scenario A baseline |
 | 5xx errors | 0 |
 | Alert fired | Sentry/Slack "rate-limit spike" alert received |
@@ -81,6 +81,6 @@ Guards: SEC-70–74. Max 3 agent runs per hour, so a crash loop can't burn credi
 |---|---|---|
 | New error type in production | first seen | Slack + email |
 | Error spike | >10 events / 5 min | Slack + email + **phone push** |
-| Auth failure spike / 429 spike | Sentry metric alert | Slack + phone push |
+| Auth failure spike / rate-limit spike (`ratelimit.*` audit rows) | Sentry metric alert | Slack + phone push |
 | Site down | uptime monitor, 2 failed 1-min checks | Slack + email + phone push |
 | Spend thresholds | provider budget alerts | email |

@@ -53,6 +53,7 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
     s = await requireUser(); // LOG-43: if TOTP is enrolled, this already demands aal2
   } catch (e) {
     if (e instanceof AuthzError && e.code === "mfa_required") redirect("/login/mfa?next=/reset/update");
+    if (e instanceof AuthzError && e.code === "mfa_enrolment_required") redirect("/app/settings/security?next=/reset/update");
     if (e instanceof AuthzError) redirect("/login?error=link");
     throw e;
   }

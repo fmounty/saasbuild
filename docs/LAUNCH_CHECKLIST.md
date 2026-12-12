@@ -18,7 +18,10 @@
 ## B. Security — Blockers
 - [ ] Session cookies verified `HttpOnly; Secure; SameSite=Lax`. Nothing in `localStorage` after login (automated test green)
 - [ ] Admin routes reject non-admins and `aal1` admins (automated test green)
-- [ ] TOTP enrol/verify/recovery codes work. Owners and admins forced to enrol
+- [ ] TOTP enrol/verify/recovery codes work. Owners and admins forced to enrol (enforced in `requireUser`: no factor → only the Security page works)
+- [ ] LOG-24 new-device sign-in email is live (needs Resend)
+- [ ] LOG-36 emailed confirmation before a 2FA factor can be removed is live (needs Resend)
+- [ ] Hosted Supabase auth settings match `supabase/config.jsonc`: email templates copied from `supabase/templates/`, custom SMTP (Resend), minimum password length 12, email confirmations on, secure password change on, TOTP enrol + verify on, max 2 factors, OTP expiry 30 min, **CAPTCHA off** (SEC-21)
 - [ ] Rate limits live on login, sign-up, reset, OTP send/verify, subscribe (automated tests green)
 - [ ] HIBP leak check live server-side. Client checklist matches the server policy
 - [ ] Turnstile live on sign-up, subscribe, and login-after-failures
