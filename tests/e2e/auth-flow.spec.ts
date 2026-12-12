@@ -1,84 +1,14 @@
-import { test, expect, type Page } from "@playwright/test";
-import { generateSync } from "otplib";
-import AxeBuilder from "@axe-core/playwright";
-import { createClient } from "@supabase/supabase-js";
+import { test, expect } from "@playwright/test";
+import {
+  axe, freshTotp, generateSync, hasStack, latestEmail, linkFrom, makePlatformAdmin, ownClientIp, signIn, signOut,
+} from "./helpers";
 
 /**
  * Full account journey against a REAL local Supabase stack (CI: `supabase start`), with emails read
  * from Mailpit. Proves LOG-01/13/20/23/30/32/35/41/43/44 end to end. Skipped when no stack is running.
  */
-const MAILPIT = process.env.MAILPIT_URL;
-test.skip(!process.env.SUPABASE_E2E || !MAILPIT, "needs a local Supabase stack (SUPABASE_E2E=1, MAILPIT_URL)");
-
-// Each test acts as its own client IP, so parallel tests don't trip the shared per-IP limits (SEC-11/12).
-// (Locally there's no proxy, so the app reads X-Forwarded-For; on Vercel it uses the unspoofable x-real-ip.)
-test.beforeEach(async ({ page }) => {
-  const octet = () => Math.floor(Math.random() * 250) + 1;
-  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}` });
-});
-
-async function latestEmail(to: string, subject: RegExp, after = 0): Promise<string> {
-  for (let i = 0; i < 40; i++) {
-    const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
-    const { messages = [] } = (await res.json()) as { messages?: { ID: string; Subject: string; Created: string }[] };
-    const hit = messages.find((m) => subject.test(m.Subject) && Date.parse(m.Created) > after);
-    if (hit) {
-      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${hit.ID}`)).json()) as { HTML: string; Text: string };
-      return msg.HTML || msg.Text;
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`no email "${subject}" for ${to}`);
-}
-
-/** Emails link to the Supabase site_url; point them at the server under test (same cookie jar). */
-function linkFrom(html: string, baseURL: string): string {
-  const href = html.match(/href="([^"]*\/auth\/confirm\?[^"]+)"/)?.[1];
-  if (!href) throw new Error("no confirm link in email");
-  const u = new URL(href.replaceAll("&amp;", "&"));
-  return `${baseURL}${u.pathname}${u.search}`;
-}
-
-async function freshTotp(secret: string): Promise<string> {
-  // Wait for the next 30-second window so a code is never reused.
-  const msIntoWindow = Date.now() % 30_000;
-  await new Promise((r) => setTimeout(r, 30_000 - msIntoWindow + 1_000));
-  return generateSync({ secret });
-}
-
-/** CLAUDE.md "axe check for new pages": every signed-in screen is scanned as the journey reaches it. */
-async function axe(page: Page, label: string) {
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  const serious = r.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
-  expect(serious.map((v) => `${label} · ${v.id}: ${v.help}`)).toEqual([]);
-  // A11Y-04: no duplicate ids anywhere (several forms on one page)
-  const dupes = await page.evaluate(() => {
-    const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
-    return ids.filter((id, i) => ids.indexOf(id) !== i);
-  });
-  expect(dupes, `${label}: duplicate ids`).toEqual([]);
-}
-
-async function makePlatformAdmin(email: string) {
-  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
-  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
-  const user = data.users.find((u) => u.email === email);
-  if (!user) throw new Error("journey user not found");
-  const { error } = await db.from("platform_admins").insert({ user_id: user.id });
-  if (error) throw error;
-}
-
-async function signIn(page: Page, email: string, password: string) {
-  await page.goto("/login");
-  await page.locator('input[name="email"]').fill(email);
-  await page.locator('input[name="password"]').fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/login$/);
-}
+test.skip(!hasStack, "needs a local Supabase stack (SUPABASE_E2E=1, MAILPIT_URL)");
+test.beforeEach(async ({ page }) => ownClientIp(page));
 
 test("sign up → confirm → 2FA → sign in with 2FA → recovery code → password reset", async ({ page, context, baseURL }, info) => {
   test.skip(info.project.name !== "chromium", "runs once");
