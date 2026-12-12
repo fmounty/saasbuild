@@ -9,7 +9,7 @@ export function roleAtLeast(actual: string | null | undefined, min: Role): boole
 
 export class AuthzError extends Error {
   constructor(
-    public readonly code: "unauthenticated" | "mfa_required" | "forbidden",
+    public readonly code: "unauthenticated" | "mfa_required" | "mfa_enrolment_required" | "forbidden",
     message = code,
   ) {
     super(message);

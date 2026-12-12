@@ -23,7 +23,7 @@ Summary: tokens only in `HttpOnly; Secure; SameSite=Lax` cookies; no browser Sup
 
 ## 4. Rate limits (initial numbers — tuned by load test)
 
-Algorithm: Upstash sliding window. Response on breach: `429` with `Retry-After`, a generic message, and an `audit_log` entry. Keys combine IP **and** identifier so one attacker can't lock out a victim by IP alone, and one IP can't spray many accounts.
+Algorithm: Upstash sliding window. Response on breach: a generic "try again in N seconds" message and an `audit_log` entry (`ratelimit.<name>`, without the email/IP key). Keys combine IP **and** identifier so one attacker can't lock out a victim by IP alone, and one IP can't spray many accounts.
 
 | ID | Endpoint / action | Limit |
 |---|---|---|
@@ -32,7 +32,7 @@ Algorithm: Upstash sliding window. Response on breach: `429` with `Retry-After`,
 | SEC-12 | Sign-up | 5 / hour per IP · 300 / min global (circuit breaker → "We're busy, try again in a minute") · Turnstile always |
 | SEC-13 | Password reset request | 3 / hour per email · 10 / hour per IP · identical response whether or not the email exists |
 | SEC-14 | Email OTP send | 1 / 60 s per email · 5 / hour per email · 20 / hour per IP |
-| SEC-15 | OTP / TOTP / recovery-code verify | 5 attempts per challenge · 10 / 15 min per user · then a 15-min lock on that factor |
+| SEC-15 | OTP / TOTP / recovery-code verify | 10 guesses / 15 min per user, then locked until the window clears (each TOTP factor tried counts as one guess; each verify uses a fresh challenge, so a per-challenge cap adds nothing). Email codes: 10 / 15 min per email+IP. Lockouts are audited |
 | SEC-16 | Authenticated app actions | 120 / min per user · 600 / min per workspace · sensitive changes (password, 2FA, new recovery codes): 10 / hour per user, fail closed |
 | SEC-17 | AI generation | Plan quota per month + 10 / min per workspace |
 | SEC-18 | Public changelog + RSS | 120 / min per IP (cached at the edge) |

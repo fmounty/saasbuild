@@ -114,7 +114,7 @@ export async function verifyEmailCode(_prev: FormState, formData: FormData): Pro
   if (!parsed.success) return fail("Enter the 6-digit code from the email.", "code");
   const ip = await clientIp();
   const rl = await limitAll([
-    ["verify:email", parsed.data.email],
+    ["verify:email", `${parsed.data.email}|${(await loadTestClientId()) ?? ip}`], // email+IP: no lockout of a victim from elsewhere
     ["login:ip", (await loadTestClientId()) ?? ip],
   ]);
   if (!rl.success) return busy(retryAfterSeconds(rl));

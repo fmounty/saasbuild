@@ -54,6 +54,11 @@ const memory = new Map<string, number[]>();
 export function __resetMemoryLimiter() {
   memory.clear();
 }
+/** §4: every breach goes to the audit log (no keys stored: they hold emails/IPs). Fire-and-forget. */
+function recordBreach(name: LimitName) {
+  void import("@/lib/audit").then((m) => m.audit(`ratelimit.${name}`)).catch(() => {});
+}
+
 function memoryLimit(name: LimitName, key: string, now = Date.now()): LimitResult {
   const spec = LIMITS[name];
   const span = windowMs(spec.window);
@@ -61,6 +66,7 @@ function memoryLimit(name: LimitName, key: string, now = Date.now()): LimitResul
   const hits = (memory.get(k) ?? []).filter((t) => t > now - span);
   const success = hits.length < spec.limit;
   if (success) hits.push(now);
+  else recordBreach(name);
   memory.set(k, hits);
   return { success, limit: spec.limit, remaining: Math.max(0, spec.limit - hits.length), reset: (hits[0] ?? now) + span };
 }
@@ -106,6 +112,7 @@ export async function limit(name: LimitName, key: string): Promise<LimitResult> 
   if (!rl) return memoryLimit(name, key);
   try {
     const r = await rl.limit(key);
+    if (!r.success) recordBreach(name);
     return { success: r.success, limit: r.limit, remaining: r.remaining, reset: r.reset };
   } catch {
     // Backend down: auth endpoints fail closed, everything else fails open (SECURITY_RULES §4).

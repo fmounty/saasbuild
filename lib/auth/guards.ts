@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AuthzError, roleAtLeast, type Role } from "./roles";
+import { mustKeepMfa } from "./mfa";
 
 /**
  * The real security boundary (SEC-30/31/32). Every Server Action and Route Handler starts with one
@@ -29,7 +30,7 @@ export async function freshAssurance(supabase: Session["supabase"]) {
 }
 
 /** Validates the user with Supabase (LOG-03: getUser, never a bare cookie decode). */
-export async function requireUser(opts: { allowAal1?: boolean } = {}): Promise<Session> {
+export async function requireUser(opts: { allowAal1?: boolean; allowMissingMfa?: boolean } = {}): Promise<Session> {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new AuthzError("unauthenticated");
@@ -41,6 +42,11 @@ export async function requireUser(opts: { allowAal1?: boolean } = {}): Promise<S
   // LOG-23: if the user has a TOTP factor, they must have verified it this session.
   if (!opts.allowAal1 && aal.nextLevel === "aal2" && current !== "aal2") {
     throw new AuthzError("mfa_required");
+  }
+  // LOG-31/35: owners and platform admins must have 2FA. If they have no factor (new admin, or just
+  // used a recovery code), everything except the Security page is blocked until they set one up.
+  if (!opts.allowMissingMfa && aal.nextLevel !== "aal2" && (await mustKeepMfa(data.user.id))) {
+    throw new AuthzError("mfa_enrolment_required");
   }
   return { userId: data.user.id, email: data.user.email, aal: current, supabase };
 }

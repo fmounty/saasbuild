@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Field, FormAlert, FormScope, SubmitButton } from "@/components/forms";
 import { Pressable } from "@/components/motion/Pressable";
 import { idle, type FormState } from "@/lib/auth/form-state";
@@ -10,7 +10,7 @@ import {
 
 type Factor = { id: string; name: string; created: string };
 
-export function SecurityPanel({ factors, remaining, reenrol }: { factors: Factor[]; remaining: number; reenrol: boolean }) {
+export function SecurityPanel({ factors, remaining, reenrol, required = false }: { factors: Factor[]; remaining: number; reenrol: boolean; required?: boolean }) {
   const [flow, setFlow] = useState<EnrolState>(idle);
   const [pending, start] = useTransition();
   const [confirmState, confirm, confirming] = useActionState(confirmEnrolment, idle as EnrolState);
@@ -18,10 +18,22 @@ export function SecurityPanel({ factors, remaining, reenrol }: { factors: Factor
   const current = flow.status === "codes" ? flow
     : confirmState.status === "codes" || confirmState.status === "error" ? confirmState : flow;
 
+  const [confirmRegen, setConfirmRegen] = useState(false);
+  // A11Y-05/13: when the panel swaps content, move focus to the new heading so nobody is left on a removed button.
+  const enrolHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (flow.status === "enrolling") enrolHeading.current?.focus();
+  }, [flow.status]);
+
   if (current.status === "codes") return <RecoveryCodes codes={current.codes} />;
 
   return (
     <div className="flex flex-col gap-8">
+      {required && !reenrol && (
+        <p role="alert" className="rounded-[var(--r-sm)] border border-danger px-3 py-2 text-danger">
+          As a workspace owner or admin, you need two-factor authentication. Set up an authenticator app to continue.
+        </p>
+      )}
       {reenrol && (
         <p role="alert" className="rounded-[var(--r-sm)] border border-danger px-3 py-2 text-danger">
           You used a recovery code, so your old authenticator was removed. Set up a new one now.
@@ -40,17 +52,27 @@ export function SecurityPanel({ factors, remaining, reenrol }: { factors: Factor
         {factors.length > 0 && (
           <p className="text-muted">
             <span className="tabular">{remaining}</span> of 10 recovery codes left.{" "}
-            <button className="text-accent underline" disabled={pending}
-              onClick={() => start(async () => setFlow(await regenerateRecoveryCodes()))}>
-              Get new recovery codes
-            </button>
+            {!confirmRegen ? (
+              <button className="text-accent underline" onClick={() => setConfirmRegen(true)}>
+                Get new recovery codes
+              </button>
+            ) : (
+              <span role="group" aria-label="Confirm new recovery codes">
+                Your current codes will stop working.{" "}
+                <button className="text-accent underline" disabled={pending} autoFocus
+                  onClick={() => start(async () => setFlow(await regenerateRecoveryCodes()))}>
+                  Replace my codes
+                </button>{" "}
+                <button className="underline" onClick={() => setConfirmRegen(false)}>Cancel</button>
+              </span>
+            )}
           </p>
         )}
       </section>
 
       {flow.status === "enrolling" ? (
         <section aria-labelledby="enrol-h" className="flex flex-col gap-4 rounded-[var(--r-lg)] bg-surface p-6">
-          <h2 id="enrol-h" className="text-xl font-semibold">Scan this QR code</h2>
+          <h2 id="enrol-h" ref={enrolHeading} tabIndex={-1} className="text-xl font-semibold">Scan this QR code</h2>
           <ol className="list-decimal pl-5 text-muted">
             <li>Open an authenticator app (1Password, Google Authenticator, Authy, …).</li>
             <li>Scan the code, or type the setup key below.</li>
@@ -98,7 +120,8 @@ function FactorRow({ factor }: { factor: Factor }) {
         <span>{factor.name} <span className="text-muted">· added {factor.created}</span></span>
         <form action={action}>
           <input type="hidden" name="factorId" value={factor.id} />
-          <Pressable type="submit" disabled={pending} className="min-h-11 rounded-[var(--r-sm)] border border-line px-3 text-danger">
+          <Pressable type="submit" disabled={pending} aria-label={`Remove ${factor.name}`}
+            className="min-h-11 rounded-[var(--r-sm)] border border-line px-3 text-danger">
             Remove
           </Pressable>
         </form>
@@ -111,10 +134,12 @@ function FactorRow({ factor }: { factor: Factor }) {
 /** Shown exactly once (LOG-32). The user must confirm they've saved them before moving on. */
 function RecoveryCodes({ codes }: { codes: string[] }) {
   const [saved, setSaved] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   const text = `Mergeletter recovery codes (each works once)\n\n${codes.join("\n")}\n`;
   return (
-    <section aria-labelledby="codes-h" className="flex flex-col gap-4 rounded-[var(--r-lg)] bg-surface p-6" role="status">
-      <h2 id="codes-h" className="text-xl font-semibold">Save your recovery codes</h2>
+    <section aria-labelledby="codes-h" className="flex flex-col gap-4 rounded-[var(--r-lg)] bg-surface p-6">
+      <h2 id="codes-h" ref={heading} tabIndex={-1} className="text-xl font-semibold">Save your recovery codes</h2>
       <p className="text-muted">
         If you lose your phone, each code lets you sign in once. We won&apos;t show them again. Keep them in a password manager.
       </p>

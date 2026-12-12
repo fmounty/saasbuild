@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/guards";
-import { issueRecoveryCodes } from "@/lib/auth/mfa";
+import { issueRecoveryCodes, mustKeepMfa } from "@/lib/auth/mfa";
 import { busy, fail, type FormState } from "@/lib/auth/form-state";
 import { limit, retryAfterSeconds } from "@/lib/security/ratelimit";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,8 +20,8 @@ export type EnrolState =
   | { status: "codes"; codes: string[] };
 
 export async function startEnrolment(): Promise<EnrolState> {
-  const s = await requireUser();
-  const rl = await limit("app:user", s.userId);
+  const s = await requireUser({ allowMissingMfa: true });
+  const rl = await limit("sensitive:user", s.userId); // SEC-16
   if (!rl.success) return busy(retryAfterSeconds(rl));
 
   const { data: list } = await s.supabase.auth.mfa.listFactors();
@@ -43,7 +43,7 @@ export async function startEnrolment(): Promise<EnrolState> {
 const ConfirmInput = z.object({ factorId: z.uuid(), code: z.string().trim().regex(/^\d{6}$/) });
 
 export async function confirmEnrolment(_prev: EnrolState, formData: FormData): Promise<EnrolState> {
-  const s = await requireUser();
+  const s = await requireUser({ allowMissingMfa: true });
   const parsed = ConfirmInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail("Enter the 6-digit code from your authenticator app.", "code");
   const rl = await limit("verify:user", s.userId);
@@ -60,7 +60,7 @@ export async function confirmEnrolment(_prev: EnrolState, formData: FormData): P
 }
 
 export async function regenerateRecoveryCodes(): Promise<EnrolState> {
-  const s = await requireUser();
+  const s = await requireUser({ allowMissingMfa: true });
   if (s.aal !== "aal2") return fail("Set up an authenticator first.");
   const rl = await limit("sensitive:user", s.userId); // SEC-16: 10 argon2id hashes per call
   if (!rl.success) return busy(retryAfterSeconds(rl));
@@ -73,7 +73,7 @@ export async function regenerateRecoveryCodes(): Promise<EnrolState> {
 const RemoveInput = z.object({ factorId: z.uuid() });
 
 export async function removeFactor(_prev: FormState, formData: FormData): Promise<FormState> {
-  const s = await requireUser();
+  const s = await requireUser({ allowMissingMfa: true });
   if (s.aal !== "aal2") return fail("Verify with your authenticator first.");
   const parsed = RemoveInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail("Something went wrong. Please refresh and try again.");
@@ -100,13 +100,4 @@ export async function removeFactor(_prev: FormState, formData: FormData): Promis
   await audit("auth.mfa.removed", { actorId: s.userId, target: parsed.data.factorId });
   revalidatePath("/app/settings/security");
   return { status: "ok", message: "Authenticator removed. Your other devices were signed out." };
-}
-
-async function mustKeepMfa(userId: string): Promise<boolean> {
-  const db = createAdminClient();
-  const [{ count: owner }, { count: admin }] = await Promise.all([
-    db.from("memberships").select("user_id", { count: "exact", head: true }).eq("user_id", userId).eq("role", "owner"),
-    db.from("platform_admins").select("user_id", { count: "exact", head: true }).eq("user_id", userId),
-  ]);
-  return (owner ?? 0) > 0 || (admin ?? 0) > 0;
 }

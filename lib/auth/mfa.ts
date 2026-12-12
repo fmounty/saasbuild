@@ -2,6 +2,17 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateCodes, hashCode, normalizeCode, verifyCode } from "./recovery-codes";
 
+/** True for workspace owners and platform admins, who must keep 2FA on (LOG-31). Fails safe (true) on error. */
+export async function mustKeepMfa(userId: string): Promise<boolean> {
+  const db = createAdminClient();
+  const [owner, admin] = await Promise.all([
+    db.from("memberships").select("user_id", { count: "exact", head: true }).eq("user_id", userId).eq("role", "owner"),
+    db.from("platform_admins").select("user_id", { count: "exact", head: true }).eq("user_id", userId),
+  ]);
+  if (owner.error || admin.error) return true;
+  return (owner.count ?? 0) > 0 || (admin.count ?? 0) > 0;
+}
+
 /** Recovery-code storage (LOG-32). Service role only: users can't read the table (SEC-33 tests). */
 
 export async function issueRecoveryCodes(userId: string): Promise<string[]> {
