@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { signUpCore } from "@/lib/auth/signup";
 
+const MAX_BODY = 8 * 1024;
 const json = (body: unknown, status: number, extra: Record<string, string> = {}) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...extra } }); // LOG-08
 
@@ -19,9 +20,14 @@ export async function POST(req: NextRequest) {
   if (!req.headers.get("content-type")?.startsWith("application/json")) {
     return json({ status: "error", message: "Send JSON." }, 415);
   }
+  // SEC-12: cap the body before parsing (a sign-up is well under 1 KB).
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY) return json({ status: "error", message: "Request too large." }, 413);
   let body: unknown;
   try {
-    body = await req.json();
+    const text = await req.text();
+    if (text.length > MAX_BODY) return json({ status: "error", message: "Request too large." }, 413);
+    body = JSON.parse(text);
   } catch {
     return json({ status: "error", message: "Invalid JSON." }, 400);
   }

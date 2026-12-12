@@ -55,3 +55,11 @@ describe("POST /api/auth/signup", () => {
     expect((await POST(req("{}"))).status).toBe(200);
   });
 });
+
+describe("POST /api/auth/signup size cap (SEC-12)", () => {
+  it("rejects bodies over 8 KB before parsing (413)", async () => {
+    const big = JSON.stringify({ email: "a@b.co", pad: "x".repeat(9000) });
+    expect((await POST(req(big))).status).toBe(413);
+    expect(core).not.toHaveBeenCalled();
+  });
+});
