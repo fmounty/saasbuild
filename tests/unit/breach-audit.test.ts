@@ -11,3 +11,11 @@ it("a rate-limit breach is audited by name only, never with the email/IP key (§
   expect(calls[0]).toEqual(["ratelimit.login:email_ip"]);
   expect(JSON.stringify(calls)).not.toMatch(/victim|81\.2/);
 });
+
+it("a flood of blocked requests from one client writes ONE audit row per window (SEC-35)", async () => {
+  __resetMemoryLimiter();
+  calls.length = 0;
+  for (let i = 0; i < 200; i++) await limit("signup:ip", "flooder");
+  await new Promise((r) => setTimeout(r, 50));
+  expect(calls).toEqual([["ratelimit.signup:ip"]]);
+});
