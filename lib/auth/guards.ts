@@ -22,7 +22,9 @@ export type Session = {
  * stale, or edited by the user on their own device to skip 2FA. Passing the (signed) access token
  * makes it re-fetch the user from Supabase. The aal claim itself comes from the signed JWT.
  */
-export async function freshAssurance(auth: Session["supabase"]["auth"]) {
+export async function freshAssurance(auth: Pick<Session["supabase"]["auth"], "getSession"> & {
+  mfa: Pick<Session["supabase"]["auth"]["mfa"], "getAuthenticatorAssuranceLevel">;
+}) {
   const { data: s } = await auth.getSession();
   if (!s.session) return null;
   const { data, error } = await auth.mfa.getAuthenticatorAssuranceLevel(s.session.access_token);

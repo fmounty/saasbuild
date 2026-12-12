@@ -9,7 +9,7 @@ const PATTERNS: [RegExp, string][] = [
   [/\b(sb_(secret|publishable)_[A-Za-z0-9_-]+)\b/g, "[supabase-key]"],
   [/\b(sk|rk|re)_[A-Za-z0-9_-]{16,}\b/g, "[api-key]"],
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[token]"],
-  [/([?&](token_hash|token|code|access_token|refresh_token|next)=)[^&#\s]+/gi, "$1[filtered]"],
+  [/((?:^|[?&])(token_hash|token|code|access_token|refresh_token|next)=)[^&#\s]+/gi, "$1[filtered]"],
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]"],
   [/\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){4,7}\b/gi, "[ip]"],
 ];
@@ -18,10 +18,11 @@ export function scrubString(s: string): string {
   return PATTERNS.reduce((acc, [re, rep]) => acc.replace(re, rep), s);
 }
 
-const DROP_KEYS = /^(password|new_password|recovery_code|code|token|token_hash|secret|authorization|cookie|set-cookie|email|ip_address)$/i;
+const DROP_KEYS = /^(password|new_password|recovery_code|code|token|token_hash|access_token|refresh_token|apikey|api_key|secret|authorization|cookie|cookies|set-cookie|email|ip_address|query_string|data|cf-turnstile-response|x-loadtest-sig|x-loadtest-client|sb-forwarded-for|x-forwarded-for|x-real-ip)$/i;
 
 export function scrubValue<T>(value: T, depth = 0): T {
-  if (depth > 12 || value == null) return value;
+  if (value == null) return value;
+  if (depth > 12) return "[truncated]" as T; // fail CLOSED on very deep structures
   if (typeof value === "string") return scrubString(value) as T;
   if (Array.isArray(value)) return value.map((v) => scrubValue(v, depth + 1)) as T;
   if (typeof value === "object") {

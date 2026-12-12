@@ -33,9 +33,19 @@ export async function createClient() {
  * It forwards the visitor's IP with `Sb-Forwarded-For` so Supabase Auth's own per-IP limits apply to each
  * visitor, not to our one server. Supabase only honours that header with a SECRET key (and with
  * "IP address forwarding" enabled on the project). The secret key would bypass RLS on data queries, so
- * this returns ONLY `.auth`: no `.from()`, no storage, no RPC.
+ * this returns a narrow wrapper: no `.from()`, no storage, no RPC, no `auth.admin`.
  */
-export async function createAuthClient(forwardedIp: string): Promise<SupabaseClient["auth"]> {
+export type VisitorAuth = {
+  signUp: SupabaseClient["auth"]["signUp"];
+  signInWithPassword: SupabaseClient["auth"]["signInWithPassword"];
+  signInWithOtp: SupabaseClient["auth"]["signInWithOtp"];
+  verifyOtp: SupabaseClient["auth"]["verifyOtp"];
+  resetPasswordForEmail: SupabaseClient["auth"]["resetPasswordForEmail"];
+  getSession: SupabaseClient["auth"]["getSession"];
+  mfa: { getAuthenticatorAssuranceLevel: SupabaseClient["auth"]["mfa"]["getAuthenticatorAssuranceLevel"] };
+};
+
+export async function createAuthClient(forwardedIp: string): Promise<VisitorAuth> {
   const cookieStore = await cookies();
   const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = env();
   const client = createServerClient(SUPABASE_URL, SUPABASE_SECRET_KEY ?? SUPABASE_PUBLISHABLE_KEY, {
@@ -52,5 +62,16 @@ export async function createAuthClient(forwardedIp: string): Promise<SupabaseCli
     auth: { flowType: "pkce", autoRefreshToken: false, detectSessionInUrl: false, persistSession: true },
     global: { headers: SUPABASE_SECRET_KEY ? { "sb-forwarded-for": forwardedIp } : {} },
   });
-  return client.auth;
+  const a = client.auth;
+  // Least privilege (SEC-02): expose only what visitor flows need. In particular NOT `auth.admin`,
+  // which would be signed with the secret key.
+  return {
+    signUp: a.signUp.bind(a),
+    signInWithPassword: a.signInWithPassword.bind(a),
+    signInWithOtp: a.signInWithOtp.bind(a),
+    verifyOtp: a.verifyOtp.bind(a),
+    resetPasswordForEmail: a.resetPasswordForEmail.bind(a),
+    getSession: a.getSession.bind(a),
+    mfa: { getAuthenticatorAssuranceLevel: a.mfa.getAuthenticatorAssuranceLevel.bind(a.mfa) },
+  };
 }

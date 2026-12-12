@@ -22,6 +22,7 @@
 - [ ] LOG-24 new-device sign-in email is live (needs Resend)
 - [ ] LOG-36 emailed confirmation before a 2FA factor can be removed is live (needs Resend)
 - [ ] Hosted Supabase auth settings match `supabase/config.jsonc`: email templates copied from `supabase/templates/`, custom SMTP (Resend), minimum password length 12, email confirmations on, secure password change on, TOTP enrol + verify on, max 2 factors, OTP expiry 30 min, **CAPTCHA off** (SEC-21), **"Enable IP address forwarding" on** (Authentication → Rate Limits) so `Sb-Forwarded-For` is honoured (SEC-21)
+- [ ] On staging, verify Supabase applies its per-IP auth limits per `Sb-Forwarded-For` (not per server) and that email confirmation is still required when calls carry the secret key
 - [ ] `SUPABASE_SECRET_KEY` set in Vercel (server-only): needed for IP forwarding, recovery codes, consent records and the audit log
 - [ ] Rate limits live on login, sign-up, reset, OTP send/verify, subscribe (automated tests green)
 - [ ] HIBP leak check live server-side. Client checklist matches the server policy

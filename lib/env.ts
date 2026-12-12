@@ -32,6 +32,7 @@ export function env(): Env {
   const parsed = schema.parse(process.env);
   if (parsed.APP_ENV === "production") {
     if (parsed.LOADTEST_BYPASS_SECRET) throw new Error("LOADTEST_BYPASS_SECRET must not be set in production");
+    if (!parsed.SUPABASE_SECRET_KEY) throw new Error("SUPABASE_SECRET_KEY is required in production (IP forwarding SEC-21, audit SEC-35)");
     if (!parsed.UPSTASH_REDIS_REST_URL) throw new Error("Rate limiting requires Upstash in production (SEC-10)");
     if (!parsed.TURNSTILE_SECRET_KEY) throw new Error("Turnstile is required in production (SEC-12)");
     if (parsed.IP_HASH_SALT === "dev-only-salt-change-me") throw new Error("Set IP_HASH_SALT in production");

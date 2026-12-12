@@ -21,7 +21,7 @@
 
 ## 2. Do we need cookie consent?
 
-**At launch: no banner needed, as long as we stick to the plan.** PECR has always exempted *strictly necessary* cookies. Our launch cookies are the session cookie, the CSRF/Server Action machinery, Turnstile's bot check and Paddle's checkout cookies (only when someone opens checkout). The cookie policy still has to *list* them.
+**At launch: no banner needed, as long as we stick to the plan.** Sentry's browser SDK runs in errors-only mode (no performance tracing, no replay), sets no cookies, and scrubs personal data before sending (DAT-06). PECR has always exempted *strictly necessary* cookies. Our launch cookies are the session cookie, the CSRF/Server Action machinery, Turnstile's bot check and Paddle's checkout cookies (only when someone opens checkout). The cookie policy still has to *list* them.
 
 **If we add analytics later:** the DUAA 2025 added consent exemptions for low-risk cookies, including analytics used purely for aggregate statistics to improve the service, provided users are told and can object. **But** the EU has no such exemption. Visitors from the EU would still need opt-in consent for analytics cookies. **Recommendation:** use cookieless analytics (no storage on the device), which needs no consent anywhere, or add a consent banner at the same time as analytics. Advertising/retargeting pixels always need consent: **banned in v1**.
 
