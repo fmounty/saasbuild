@@ -81,10 +81,13 @@ export function Field({ label, name, hint, className, required, ...input }: Fiel
   );
 }
 
-export function SubmitButton({ pending, children, pendingText }: { pending: boolean; children: ReactNode; pendingText: string }) {
+/** `radius`: pass the derived inner radius when the button sits inside a padded card (DESIGN_SPEC §5). */
+export function SubmitButton({ pending, children, pendingText, radius = "var(--r-md)" }: {
+  pending: boolean; children: ReactNode; pendingText: string; radius?: string;
+}) {
   return (
-    <Pressable type="submit" disabled={pending} aria-busy={pending}
-      className="min-h-11 rounded-[var(--r-md)] bg-accent px-4 font-medium text-accent-fg disabled:opacity-60">
+    <Pressable type="submit" disabled={pending} aria-busy={pending} style={{ borderRadius: radius }}
+      className="min-h-11 bg-accent px-4 font-medium text-accent-fg disabled:opacity-60">
       {pending ? pendingText : children}
     </Pressable>
   );

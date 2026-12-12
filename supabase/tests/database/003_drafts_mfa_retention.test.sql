@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to public, extensions;
-select plan(11);
+select plan(13);
 do $g$ declare x record; begin
   for x in select c.relname, c.relkind from pg_class c
            where c.relnamespace = pg_my_temp_schema() and c.relkind in ('r', 'S') loop
@@ -14,7 +14,8 @@ end $g$;
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000c1', 'mfa-owner@example.test', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000c2', 'no-factor@example.test', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-0000000000c3', 'unverified@example.test', 'authenticated', 'authenticated');
+  ('00000000-0000-0000-0000-0000000000c3', 'unverified@example.test', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000000c4', 'viewer@example.test', 'authenticated', 'authenticated');
 insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at) values
   (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c1', 'phone', 'totp', 'verified', now(), now()),
   (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c3', 'half-done', 'totp', 'unverified', now(), now());
@@ -29,7 +30,9 @@ insert into public.pull_requests (workspace_id, repository_id, number, title, me
 insert into public.memberships (workspace_id, user_id, role)
   select id, '00000000-0000-0000-0000-0000000000c2'::uuid, 'editor'::public.member_role from public.workspaces where slug = 'mfa-co'
   union all
-  select id, '00000000-0000-0000-0000-0000000000c3'::uuid, 'editor'::public.member_role from public.workspaces where slug = 'mfa-co';
+  select id, '00000000-0000-0000-0000-0000000000c3'::uuid, 'editor'::public.member_role from public.workspaces where slug = 'mfa-co'
+  union all
+  select id, '00000000-0000-0000-0000-0000000000c4'::uuid, 'viewer'::public.member_role from public.workspaces where slug = 'mfa-co';
 insert into public.pull_requests (workspace_id, repository_id, number, title, merged_at) select workspace_id, id, 2, 'y', now() from public.repositories where installation_id = 7070;
 insert into public.drafts (id, workspace_id, pull_request_id, audience, body_md)
   select '00000000-0000-0000-0000-00000000e003'::uuid, workspace_id, id, 'customer'::public.draft_audience, 'Two.' from public.pull_requests where number = 2 and title = 'y'
@@ -43,6 +46,8 @@ insert into public.drafts (id, workspace_id, pull_request_id, audience, body_md)
 -- aal1 token for a user who has 2FA → refused everywhere
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal1"}', true);
+select is((select count(*)::int from public.drafts where workspace_id = (select id from public.workspaces where slug = 'mfa-co')), 4,
+          'aal1 can still READ drafts (only changes need aal2)');
 -- Order matters: each check must be able to fail on its own (edit first, then discard e002, then approve e001).
 update public.drafts set body_md = 'aal1 edit' where id = '00000000-0000-0000-0000-00000000e001';
 select is((select body_md from public.drafts where id = '00000000-0000-0000-0000-00000000e001'), 'Original.', 'aal1 edit is ignored when the user has 2FA');
@@ -52,6 +57,10 @@ select throws_ok($$ select public.approve_draft('00000000-0000-0000-0000-0000000
 -- A token with no aal claim counts as aal1
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}', true);
 select throws_ok($$ select public.approve_draft('00000000-0000-0000-0000-00000000e003') $$, '42501', null, 'missing aal claim is treated as aal1');
+
+-- aal2 never lifts the role check: a viewer at aal2 still can't approve
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c4","role":"authenticated","aal":"aal2"}', true);
+select throws_ok($$ select public.approve_draft('00000000-0000-0000-0000-00000000e003') $$, '42501', null, 'a viewer at aal2 still cannot approve');
 
 -- No lock-out for editors without a verified factor (LOG-31 only forces owners/admins to enrol)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c2","role":"authenticated","aal":"aal1"}', true);
