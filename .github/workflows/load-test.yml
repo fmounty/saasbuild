@@ -39,12 +39,15 @@ jobs:
             echo "SUPABASE_URL=$(get API_URL)"
             echo "SUPABASE_PUBLISHABLE_KEY=$(get PUBLISHABLE_KEY ANON_KEY)"
             echo "SUPABASE_SECRET_KEY=$(get SECRET_KEY SERVICE_ROLE_KEY)"
-            echo "LOADTEST_BYPASS_SECRET=$(openssl rand -hex 32)"
+            secret=$(openssl rand -hex 32); echo "::add-mask::$secret"
+            echo "LOADTEST_BYPASS_SECRET=$secret"
           } >> "$GITHUB_ENV"
       - run: npm run build
       - name: Start the app in staging mode
         run: |
+          # Cloudflare's official always-pass TEST secret: every sign-up still does the real siteverify round trip.
           APP_ENV=staging APP_ORIGIN=http://localhost:3100 IP_HASH_SALT=$(openssl rand -hex 16) \
+            TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA \
             nohup npx next start -p 3100 > /tmp/app.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:3100/ >/dev/null && break; sleep 1; done
       - name: Install k6

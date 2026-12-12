@@ -33,7 +33,8 @@ function signup(email, clientId) {
     headers["x-loadtest-client"] = clientId;
     headers["x-loadtest-sig"] = crypto.hmac("sha256", SECRET, clientId, "hex");
   }
-  const body = JSON.stringify({ email, password: passphrase(), terms: "on" });
+  // Cloudflare's documented dummy token, accepted by the always-pass test secret.
+  const body = JSON.stringify({ email, password: passphrase(), terms: "on", "cf-turnstile-response": "XXXX.DUMMY.TOKEN.XXXX" });
   return http.post(`${BASE}/api/auth/signup`, body, { headers, timeout: "30s", tags: { kind: clientId ? "legit" : "bot" } });
 }
 
@@ -45,8 +46,11 @@ function record(res, legit) {
     legitLatency.add(res.timings.duration);
     if (status === "sent") sent.add(1);
     else if (status === "busy") busy.add(1);
-    else rejected.add(1, { reason: String(status) });
-  } else if (res.status === 429) botBlocked.add(1);
+    else {
+      rejected.add(1);
+      if (__ITER === 0 && __VU <= 3) console.warn(`rejected (${res.status}): ${res.body && String(res.body).slice(0, 200)}`);
+    }
+  } else if (res.status === 429 || res.status === 400) botBlocked.add(1);
   else botAllowed.add(1);
   return status;
 }
