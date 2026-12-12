@@ -1,0 +1,46 @@
+/**
+ * DAT-06: last line of defence before an event leaves for Sentry. Removes emails, bearer/JWT/API tokens,
+ * one-time codes in URLs, and IP addresses from every string in the event, recursively.
+ * Pure function so it can be unit-tested.
+ */
+const PATTERNS: [RegExp, string][] = [
+  [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]"],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[jwt]"],
+  [/\b(sb_(secret|publishable)_[A-Za-z0-9_-]+)\b/g, "[supabase-key]"],
+  [/\b(sk|rk|re)_[A-Za-z0-9_-]{16,}\b/g, "[api-key]"],
+  [/(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, "$1[token]"],
+  [/([?&](token_hash|token|code|access_token|refresh_token|next)=)[^&#\s]+/gi, "$1[filtered]"],
+  [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]"],
+  [/\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){4,7}\b/gi, "[ip]"],
+];
+
+export function scrubString(s: string): string {
+  return PATTERNS.reduce((acc, [re, rep]) => acc.replace(re, rep), s);
+}
+
+const DROP_KEYS = /^(password|new_password|recovery_code|code|token|token_hash|secret|authorization|cookie|set-cookie|email|ip_address)$/i;
+
+export function scrubValue<T>(value: T, depth = 0): T {
+  if (depth > 12 || value == null) return value;
+  if (typeof value === "string") return scrubString(value) as T;
+  if (Array.isArray(value)) return value.map((v) => scrubValue(v, depth + 1)) as T;
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = DROP_KEYS.test(k) ? "[filtered]" : scrubValue(v, depth + 1);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+/** For Sentry's beforeSend / beforeSendTransaction / beforeSendLog hooks. */
+export function scrubEvent<E extends object>(event: E): E {
+  const e = scrubValue(event) as E & { user?: unknown; request?: { cookies?: unknown; data?: unknown } };
+  delete e.user; // never send user identity (DAT-06)
+  if (e.request) {
+    delete e.request.cookies;
+    delete e.request.data;
+  }
+  return e;
+}

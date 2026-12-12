@@ -11,7 +11,7 @@ export function buildCsp(nonce: string, opts: { dev?: boolean } = {}): string {
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'"],
-    "connect-src": ["'self'", "https://challenges.cloudflare.com", "https://*.paddle.com", ...(opts.dev ? ["ws:"] : [])],
+    "connect-src": ["'self'", "https://challenges.cloudflare.com", "https://*.paddle.com", "https://*.ingest.de.sentry.io", ...(opts.dev ? ["ws:"] : [])],
     "frame-src": ["https://challenges.cloudflare.com", "https://*.paddle.com"],
     "object-src": ["'none'"],
     "base-uri": ["'none'"],

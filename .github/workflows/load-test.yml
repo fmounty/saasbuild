@@ -35,11 +35,11 @@ jobs:
           supabase start
           supabase status -o env > /tmp/sb.env
           get() { for k in "$@"; do v=$(grep -E "^$k=" /tmp/sb.env | head -1 | cut -d= -f2- | tr -d '"'); [ -n "$v" ] && { echo "$v"; return; }; done; }
+          secret=$(openssl rand -hex 32); echo "::add-mask::$secret"
           {
             echo "SUPABASE_URL=$(get API_URL)"
             echo "SUPABASE_PUBLISHABLE_KEY=$(get PUBLISHABLE_KEY ANON_KEY)"
             echo "SUPABASE_SECRET_KEY=$(get SECRET_KEY SERVICE_ROLE_KEY)"
-            secret=$(openssl rand -hex 32); echo "::add-mask::$secret"
             echo "LOADTEST_BYPASS_SECRET=$secret"
           } >> "$GITHUB_ENV"
       - run: npm run build
