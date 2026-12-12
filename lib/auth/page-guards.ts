@@ -8,7 +8,7 @@ function handle(e: unknown, path: string): never {
   if (e instanceof AuthzError) {
     if (e.code === "unauthenticated") redirect(`/login?next=${encodeURIComponent(path)}`);
     if (e.code === "mfa_required") redirect(`/login/mfa?next=${encodeURIComponent(path)}`);
-    if (e.code === "mfa_enrolment_required") redirect("/app/settings/security?required=1");
+    if (e.code === "mfa_enrolment_required") redirect(`/app/settings/security?next=${encodeURIComponent(path)}`);
     notFound(); // forbidden: don't reveal that the page exists
   }
   throw e;

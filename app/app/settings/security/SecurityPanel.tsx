@@ -10,7 +10,9 @@ import {
 
 type Factor = { id: string; name: string; created: string };
 
-export function SecurityPanel({ factors, remaining, reenrol, required = false }: { factors: Factor[]; remaining: number; reenrol: boolean; required?: boolean }) {
+export function SecurityPanel({ factors, remaining, reenrol, required = false, returnTo }: {
+  factors: Factor[]; remaining: number; reenrol: boolean; required?: boolean; returnTo?: string;
+}) {
   const [flow, setFlow] = useState<EnrolState>(idle);
   const [pending, start] = useTransition();
   const [confirmState, confirm, confirming] = useActionState(confirmEnrolment, idle as EnrolState);
@@ -25,7 +27,13 @@ export function SecurityPanel({ factors, remaining, reenrol, required = false }:
     if (flow.status === "enrolling") enrolHeading.current?.focus();
   }, [flow.status]);
 
-  if (current.status === "codes") return <RecoveryCodes codes={current.codes} />;
+  const regenButton = useRef<HTMLButtonElement>(null);
+  const [regenCancelled, setRegenCancelled] = useState(0);
+  useEffect(() => {
+    if (regenCancelled) regenButton.current?.focus(); // A11Y-05: Cancel returns focus to where you were
+  }, [regenCancelled]);
+
+  if (current.status === "codes") return <RecoveryCodes codes={current.codes} returnTo={returnTo} />;
 
   return (
     <div className="flex flex-col gap-8">
@@ -53,7 +61,7 @@ export function SecurityPanel({ factors, remaining, reenrol, required = false }:
           <p className="text-muted">
             <span className="tabular">{remaining}</span> of 10 recovery codes left.{" "}
             {!confirmRegen ? (
-              <button className="text-accent underline" onClick={() => setConfirmRegen(true)}>
+              <button ref={regenButton} className="text-accent underline" onClick={() => setConfirmRegen(true)}>
                 Get new recovery codes
               </button>
             ) : (
@@ -63,7 +71,7 @@ export function SecurityPanel({ factors, remaining, reenrol, required = false }:
                   onClick={() => start(async () => setFlow(await regenerateRecoveryCodes()))}>
                   Replace my codes
                 </button>{" "}
-                <button className="underline" onClick={() => setConfirmRegen(false)}>Cancel</button>
+                <button className="underline" onClick={() => { setConfirmRegen(false); setRegenCancelled((n) => n + 1); }}>Cancel</button>
               </span>
             )}
           </p>
@@ -132,7 +140,7 @@ function FactorRow({ factor }: { factor: Factor }) {
 }
 
 /** Shown exactly once (LOG-32). The user must confirm they've saved them before moving on. */
-function RecoveryCodes({ codes }: { codes: string[] }) {
+function RecoveryCodes({ codes, returnTo }: { codes: string[]; returnTo?: string }) {
   const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -159,10 +167,10 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
         <input type="checkbox" className="mt-1 size-5" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
         I&apos;ve saved these codes somewhere safe.
       </label>
-      <a href="/app/settings/security" aria-disabled={!saved}
+      <a href={returnTo ?? "/app/settings/security"} aria-disabled={!saved}
         className={`inline-flex min-h-11 items-center self-start rounded-[var(--r-md)] bg-accent px-4 font-medium text-accent-fg ${saved ? "" : "pointer-events-none opacity-60"}`}
         tabIndex={saved ? 0 : -1}>
-        Done
+        {returnTo ? "Continue" : "Done"}
       </a>
     </section>
   );
