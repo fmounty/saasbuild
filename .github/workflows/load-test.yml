@@ -1,0 +1,68 @@
+name: Load test
+# TESTING.md §5: "100 sign-ups in the same second" + "one bot", against a local Supabase stack and a
+# production build running in STAGING mode. Never touches production or third-party sending.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tests/load/**"
+      - ".github/workflows/load-test.yml"
+      - "lib/security/**"
+      - "lib/supabase/**"
+      - "app/(auth)/signup/**"
+      - "app/api/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with: { version: 3.6.0 }
+      - name: Start local Supabase
+        run: |
+          supabase start
+          supabase status -o env > /tmp/sb.env
+          get() { for k in "$@"; do v=$(grep -E "^$k=" /tmp/sb.env | head -1 | cut -d= -f2- | tr -d '"'); [ -n "$v" ] && { echo "$v"; return; }; done; }
+          {
+            echo "SUPABASE_URL=$(get API_URL)"
+            echo "SUPABASE_PUBLISHABLE_KEY=$(get PUBLISHABLE_KEY ANON_KEY)"
+            echo "SUPABASE_SECRET_KEY=$(get SECRET_KEY SERVICE_ROLE_KEY)"
+            echo "LOADTEST_BYPASS_SECRET=$(openssl rand -hex 32)"
+          } >> "$GITHUB_ENV"
+      - run: npm run build
+      - name: Start the app in staging mode
+        run: |
+          APP_ENV=staging APP_ORIGIN=http://localhost:3100 IP_HASH_SALT=$(openssl rand -hex 16) \
+            nohup npx next start -p 3100 > /tmp/app.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3100/ >/dev/null && break; sleep 1; done
+      - name: Install k6
+        run: |
+          curl -sSL https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-amd64.tar.gz | tar xz
+          sudo mv k6-v2.4.0-linux-amd64/k6 /usr/local/bin/k6 && k6 version
+      - name: "Scenario A: 100 sign-ups in the same second"
+        continue-on-error: true
+        run: SCENARIO=burst k6 run --quiet tests/load/signup.js
+      - name: Pause so per-minute windows reset
+        run: sleep 65
+      - name: "Scenario B: one bot + 20 real people"
+        continue-on-error: true
+        run: SCENARIO=bot k6 run --quiet tests/load/signup.js
+      - name: Report
+        if: always()
+        run: |
+          node scripts/load-report.mjs tests/load/results-burst.json tests/load/results-bot.json | tee /tmp/report.md
+          echo "----- app log (errors only) -----"; grep -iE "error|warn" /tmp/app.log | sort | uniq -c | sort -rn | head -30 || true
+          cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY"
+          node -e "const a=require('./tests/load/results-burst.json'),b=require('./tests/load/results-bot.json');process.exit(a.thresholds_ok&&b.thresholds_ok?0:1)"

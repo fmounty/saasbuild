@@ -27,6 +27,11 @@ const Input = z.object({
 });
 
 export async function signUp(_prev: SignUpState, formData: FormData): Promise<SignUpState> {
+  return signUpCore(Object.fromEntries(formData));
+}
+
+/** Shared by the form (above) and the JSON endpoint /api/auth/signup. Every control lives here. */
+export async function signUpCore(fields: Record<string, unknown>): Promise<SignUpState> {
   const ip = await clientIp();
   const clientKey = (await loadTestClientId()) ?? ip;
 
@@ -37,7 +42,7 @@ export async function signUp(_prev: SignUpState, formData: FormData): Promise<Si
   ]);
   if (!rl.success) return { status: "busy", retryAfter: retryAfterSeconds(rl) };
 
-  const parsed = Input.safeParse(Object.fromEntries(formData));
+  const parsed = Input.safeParse(fields);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = issue?.path[0] === "terms" ? "terms" : issue?.path[0] === "email" ? "email" : undefined;
