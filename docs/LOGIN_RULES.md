@@ -43,7 +43,7 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 | LOG-20 | Methods: email + password, or email OTP (6-digit code, 30-minute expiry, single use). Supabase uses one expiry for every email code and link, so all are 30 minutes. |
 | LOG-21 | Errors are always "Email or password is incorrect". Responses are padded to a ~450 ms floor so timing reveals nothing. One exception: "please confirm your email first", which Supabase only returns *after* the password matched, so it tells nothing to someone who doesn't already know the password. |
 | LOG-22 | Turnstile is required once there have been 3 **failed** sign-ins for that email from any IP in 15 minutes (`login:fail_email`). The counter never blocks by itself, so it can't be used to lock a victim out. Turnstile tokens are verified by **our server only**. Supabase's own CAPTCHA setting stays **off**, because a token can only be redeemed once. |
-| LOG-23 | If the user has TOTP enrolled, the session is `aal1` until the TOTP code is verified (`aal2`). App routes require `aal2` whenever a factor exists. |
+| LOG-23 | If the user has TOTP enrolled, the session is `aal1` until the TOTP code is verified (`aal2`). App routes require `aal2` whenever a factor exists. The database enforces the same for draft approval, discard and editing (`private.mfa_satisfied()`, pgTAP 003), so a stolen `aal1` token can't act on drafts even directly against the API. |
 | LOG-24 | **(Not yet enforced: needs Resend, next PR.)** New-device sign-in sends an email notification (device, approximate location from IP, time, "wasn't you?" link). |
 
 ## 5. Two-factor authentication (TOTP) & one-time passwords

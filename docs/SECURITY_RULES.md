@@ -37,7 +37,7 @@ Algorithm: Upstash sliding window. Response on breach: a generic "try again in N
 | SEC-17 | AI generation | Plan quota per month + 10 / min per workspace |
 | SEC-18 | Public changelog + RSS | 120 / min per IP (cached at the edge) |
 | SEC-19 | Subscribe to a changelog | 5 / hour per IP · 3 / day per email · Turnstile |
-| SEC-20 | Webhooks (GitHub, Paddle) | Signature verified **before** parsing; 1,000 / min per source; idempotent by delivery ID |
+| SEC-20 | Webhooks (GitHub, Paddle) | 600 / min per IP **before** the signature check (GitHub sends from a small shared IP range, so this is higher than SEC-10's 300); streamed 1 MB body cap; signature verified **before** parsing; then 1,000 / min per source (signed requests only); idempotent by delivery ID, recorded only after successful processing |
 | SEC-22 | Email-link confirmations (`/auth/confirm`) | 30 / 15 min per IP |
 | SEC-21 | Supabase Auth's built-in limits | Kept on as a second layer. Email limit raised only after custom SMTP is set up. Supabase's CAPTCHA setting stays **off**: our server verifies Turnstile, and tokens are single-use. The browser never learns the Supabase URL or key, so direct calls are limited to people who've found them, and Supabase's own per-IP limits apply. Calls made for signed-out visitors go through an auth-only client that sends the visitor's IP as `Sb-Forwarded-For` with the secret key (Supabase ignores `X-Forwarded-For`), so Supabase's per-IP limits apply per visitor, not to our server. Requires "IP address forwarding" enabled on the project. |
 
@@ -52,7 +52,7 @@ If Redis is unreachable, auth endpoints **fail closed** (return 503) and other e
 | SEC-32 | **MUST NOT** read roles or permissions from `user_metadata`, request bodies, query strings or cookies other than the Supabase session. |
 | SEC-33 | **MUST** enable RLS on every table in `public`, with a pgTAP test per table proving a user from workspace A can't read or write workspace B. |
 | SEC-34 | **MUST** take `workspace_id` from the verified membership, never trust the one in the request. |
-| SEC-35 | Every admin action writes to `audit_log`. `audit_log` is append-only (no UPDATE/DELETE grants). |
+| SEC-35 | Every admin action writes to `audit_log`. `audit_log` is append-only (no UPDATE/DELETE grants, and a trigger refuses changes even from the table owner). **One exception, for erasure (DAT-09):** the foreign keys may clear `actor_id` / `workspace_id` to null when that user or workspace is deleted. Every other column stays unchanged, and rows can't be deleted or re-attributed (pgTAP 001). |
 
 ## 6. Input, output & browser hardening
 
