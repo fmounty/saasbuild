@@ -102,3 +102,32 @@ export async function signOut(page: Page) {
   await expect(page).toHaveURL(/\/login$/);
 }
 
+
+/** Seed one merged PR with a customer + engineer draft in a workspace (service role, like the drafting worker). */
+export async function seedDrafts(slug: string, prTitle: string) {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const { data: ws, error: wsErr } = await db.from("workspaces").select("id").eq("slug", slug).single();
+  if (wsErr || !ws) throw wsErr ?? new Error("workspace not found");
+  const installationId = Math.floor(Math.random() * 1e9) + 1;
+  const must = <T>(r: { data: T | null; error: unknown }) => { if (r.error) throw r.error; return r.data as T; };
+  must(await db.from("github_installations").insert({ workspace_id: ws.id, installation_id: installationId, account_login: slug }));
+  const repo = must(await db.from("repositories").insert({ workspace_id: ws.id, installation_id: installationId,
+    github_repo_id: installationId, full_name: `${slug}/app` }).select("id").single()) as { id: string };
+  const pr = must(await db.from("pull_requests").insert({ workspace_id: ws.id, repository_id: repo.id, number: 42, title: prTitle,
+    merged_at: new Date().toISOString(), html_url: `https://github.com/${slug}/app/pull/42` }).select("id").single()) as { id: string };
+  must(await db.from("drafts").insert([
+    { workspace_id: ws.id, pull_request_id: pr.id, audience: "customer", body_md: "You can now switch to **dark mode**." },
+    { workspace_id: ws.id, pull_request_id: pr.id, audience: "engineer", body_md: "Adds a `theme` setting." },
+  ]));
+}
+
+/** Add an existing user to a workspace with a role (service role, like an accepted invite). */
+export async function addMember(slug: string, email: string, role: "viewer" | "editor") {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const { data: ws } = await db.from("workspaces").select("id").eq("slug", slug).single();
+  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const user = data.users.find((u) => u.email === email);
+  if (!ws || !user) throw new Error("workspace or user not found");
+  const { error } = await db.from("memberships").insert({ workspace_id: ws.id, user_id: user.id, role });
+  if (error) throw error;
+}

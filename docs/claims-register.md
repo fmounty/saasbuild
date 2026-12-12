@@ -5,8 +5,8 @@
 | Where | Claim (as published) | Status | Evidence |
 |---|---|---|---|
 | Home page | "drafts two versions of every change, one for engineers and one for customers" | **Pending** | Feature not built yet. Needs the drafting pipeline + test before launch. |
-| Home page | "Nothing is published until someone on your team approves it" | **Pending** | SEC-51 approval gate + test, not built yet. |
-| Sign-up page | "AI-drafted release notes. You approve every word." | **Pending** | Same as above. |
+| Home page | "Nothing is published until someone on your team approves it" | **Pending** | Partial evidence: approval only via the audited `approve_draft` RPC (editors+, aal2 when 2FA is on), pgTAP `002`/`003`, `tests/e2e/drafts.spec.ts`. Stays Pending until the publish path exists and is shown to require `status = 'approved'`. |
+| Sign-up page | "AI-drafted release notes. You approve every word." | **Pending** | Same evidence as above; also needs the drafting worker. |
 | `/accessibility` | "We aim to meet WCAG 2.2 at level AA" | **Aim** | Worded as an aim. Standard defined in `docs/ACCESSIBILITY.md`. |
 | `/accessibility` | "Pages are checked automatically for accessibility problems as we build them" | **Backed** | axe runs in CI on every signed-out page and on each signed-in page of the account journey (`tests/e2e/security-and-a11y.spec.ts`, `tests/e2e/auth-flow.spec.ts`). |
 | `/accessibility` | Colour contrast meets WCAG ratios in light and dark mode | **Backed** (for colour tokens) | `tests/unit/contrast.test.ts` checks every text/background token pair in both themes. Doesn't cover images or third-party widgets. |

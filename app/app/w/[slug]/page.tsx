@@ -24,6 +24,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ slug
         <dt className="text-muted">Your role</dt><dd className="capitalize">{m.role}</dd>
         <dt className="text-muted">Plan</dt><dd className="capitalize">{ws.plan}</dd>
       </dl>
+      <p><a href={`/app/w/${ws.slug}/drafts`} className="inline-flex min-h-11 items-center font-medium text-accent underline">Review drafts</a></p>
       <section aria-labelledby="next-h" className="max-w-xl rounded-[var(--r-lg)] bg-surface p-6">
         <h2 id="next-h" className="text-xl font-semibold">Next: connect GitHub</h2>
         <p className="mt-2 text-muted">
