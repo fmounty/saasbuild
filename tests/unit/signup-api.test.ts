@@ -63,3 +63,13 @@ describe("POST /api/auth/signup size cap (SEC-12)", () => {
     expect(core).not.toHaveBeenCalled();
   });
 });
+
+describe("chunked bodies (SEC-12)", () => {
+  it("are capped while streaming, without trusting Content-Length", async () => {
+    const big = new TextEncoder().encode("x".repeat(9000));
+    const stream = new ReadableStream({ start(c) { c.enqueue(big.slice(0, 5000)); c.enqueue(big.slice(5000)); c.close(); } });
+    const init = { method: "POST", body: stream, headers: { "content-type": "application/json" }, duplex: "half" };
+    const r = new NextRequest("http://localhost:3000/api/auth/signup", init as unknown as ConstructorParameters<typeof NextRequest>[1]);
+    expect((await POST(r)).status).toBe(413);
+  });
+});

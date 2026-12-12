@@ -18,7 +18,7 @@ export function scrubString(s: string): string {
   return PATTERNS.reduce((acc, [re, rep]) => acc.replace(re, rep), s);
 }
 
-const DROP_KEYS = /^(password|new_password|recovery_code|code|token|token_hash|secret|authorization|cookie|cookies|set-cookie|email|ip_address|query_string|data)$/i;
+const DROP_KEYS = /^(password|new_password|recovery_code|code|token|token_hash|access_token|refresh_token|apikey|api_key|secret|authorization|cookie|cookies|set-cookie|email|ip_address|query_string|data|cf-turnstile-response|x-loadtest-sig|x-loadtest-client|sb-forwarded-for|x-forwarded-for|x-real-ip)$/i;
 
 export function scrubValue<T>(value: T, depth = 0): T {
   if (value == null) return value;

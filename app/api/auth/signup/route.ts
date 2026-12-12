@@ -5,6 +5,25 @@ import { env } from "@/lib/env";
 import { signUpCore } from "@/lib/auth/signup";
 
 const MAX_BODY = 8 * 1024;
+
+/** Read at most `max` bytes; stop and return null as soon as the body is bigger. */
+async function readLimited(req: NextRequest, max: number): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 const json = (body: unknown, status: number, extra: Record<string, string> = {}) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...extra } }); // LOG-08
 
@@ -25,8 +44,8 @@ export async function POST(req: NextRequest) {
   if (declared > MAX_BODY) return json({ status: "error", message: "Request too large." }, 413);
   let body: unknown;
   try {
-    const text = await req.text();
-    if (text.length > MAX_BODY) return json({ status: "error", message: "Request too large." }, 413);
+    const text = await readLimited(req, MAX_BODY); // counts bytes as they arrive (chunked bodies too)
+    if (text === null) return json({ status: "error", message: "Request too large." }, 413);
     body = JSON.parse(text);
   } catch {
     return json({ status: "error", message: "Invalid JSON." }, 400);

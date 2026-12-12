@@ -19,6 +19,11 @@ describe("Sentry scrubber (DAT-06)", () => {
     expect(e.request).toEqual({ query_string: "[filtered]" });
   });
 
+  it("drops non-JWT tokens and our own sensitive headers by key", () => {
+    const e = scrubEvent({ extra: { refresh_token: "v1.abcdef", apikey: "k", "x-loadtest-sig": "s", "cf-turnstile-response": "t" } });
+    expect(Object.values(e.extra)).toEqual(["[filtered]", "[filtered]", "[filtered]", "[filtered]"]);
+  });
+
   it("drops user identity, cookies, request bodies and sensitive keys anywhere", () => {
     const e = scrubEvent({
       user: { id: "u1", email: "a@b.co", ip_address: "1.2.3.4" },
