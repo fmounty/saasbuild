@@ -65,6 +65,7 @@ export async function regenerateRecoveryCodes(): Promise<EnrolState> {
   const rl = await limit("sensitive:user", s.userId); // SEC-16: 10 argon2id hashes per call
   if (!rl.success) return busy(retryAfterSeconds(rl));
   const codes = await issueRecoveryCodes(s.userId);
+  await s.supabase.auth.signOut({ scope: "others" }); // LOG-07
   await audit("auth.recovery_codes.regenerated", { actorId: s.userId });
   return { status: "codes", codes };
 }

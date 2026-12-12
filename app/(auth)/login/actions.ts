@@ -21,7 +21,8 @@ const email = z.email().max(254).transform((e) => e.trim().toLowerCase());
 async function finishSignIn(supabase: Awaited<ReturnType<typeof createClient>>, next: string, userId?: string) {
   const aal = await freshAssurance(supabase);
   await audit("auth.sign_in.first_factor", { actorId: userId });
-  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+  // Fail closed: if we can't confirm the MFA status, send them to the 2FA step (it re-checks).
+  if (!aal || (aal.nextLevel === "aal2" && aal.currentLevel !== "aal2")) {
     redirect(`/login/mfa?next=${encodeURIComponent(next)}`);
   }
   redirect(next);

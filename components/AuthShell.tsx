@@ -17,7 +17,7 @@ export async function AuthShell({ title, intro, children, turnstile = false }: {
       {!intro && <div className="mb-8" />}
       {children}
       {turnstile && process.env.TURNSTILE_SITE_KEY && (
-        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" nonce={nonce} />
+        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" nonce={nonce} />
       )}
     </main>
   );

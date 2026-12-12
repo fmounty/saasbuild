@@ -90,7 +90,37 @@ export function SubmitButton({ pending, children, pendingText }: { pending: bool
   );
 }
 
+type TurnstileApi = {
+  render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+  remove: (id: string) => void;
+};
+
+/**
+ * Explicitly rendered Turnstile widget (the script loads with ?render=explicit). Implicit mode only
+ * scans the page once at load, so widgets that appear later (after 3 failed sign-ins, or on the email
+ * code tab) would never render. The widget adds a hidden `cf-turnstile-response` input to the form.
+ */
 export function Turnstile({ siteKey }: { siteKey?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!siteKey) return;
+    let widgetId: string | undefined;
+    let tries = 0;
+    const mount = () => {
+      const api = (window as unknown as { turnstile?: TurnstileApi }).turnstile;
+      if (api && ref.current) {
+        widgetId = api.render(ref.current, { sitekey: siteKey, appearance: "interaction-only" });
+      } else if (tries++ < 100) {
+        timer = window.setTimeout(mount, 100); // script still loading
+      }
+    };
+    let timer = window.setTimeout(mount, 0);
+    return () => {
+      window.clearTimeout(timer);
+      const api = (window as unknown as { turnstile?: TurnstileApi }).turnstile;
+      if (widgetId && api) api.remove(widgetId);
+    };
+  }, [siteKey]);
   if (!siteKey) return null;
-  return <div className="cf-turnstile" data-sitekey={siteKey} data-appearance="interaction-only" />;
+  return <div ref={ref} className="cf-turnstile" />;
 }

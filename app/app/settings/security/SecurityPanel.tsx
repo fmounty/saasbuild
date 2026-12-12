@@ -14,7 +14,9 @@ export function SecurityPanel({ factors, remaining, reenrol }: { factors: Factor
   const [flow, setFlow] = useState<EnrolState>(idle);
   const [pending, start] = useTransition();
   const [confirmState, confirm, confirming] = useActionState(confirmEnrolment, idle as EnrolState);
-  const current = confirmState.status === "codes" || confirmState.status === "error" ? confirmState : flow;
+  // Freshly regenerated codes always win: the old set is already invalid (LOG-32).
+  const current = flow.status === "codes" ? flow
+    : confirmState.status === "codes" || confirmState.status === "error" ? confirmState : flow;
 
   if (current.status === "codes") return <RecoveryCodes codes={current.codes} />;
 

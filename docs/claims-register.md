@@ -12,5 +12,6 @@
 | `/accessibility` | Colour contrast meets WCAG ratios in light and dark mode | **Backed** (for colour tokens) | `tests/unit/contrast.test.ts` checks every text/background token pair in both themes. Doesn't cover images or third-party widgets. |
 | `/accessibility` | "Sign-in never asks you to solve a puzzle, and you can paste passwords and codes" | **Backed** | Turnstile runs in invisible/managed mode; no `onPaste` blocking anywhere (`grep -r onPaste` returns nothing). |
 | `/accessibility` | Respects "reduce motion" | **Backed** | Motion primitives use `useReducedMotion`; e2e suite runs a `reduced-motion` project. |
+| `/accessibility` | "We'll reply within 5 working days" | **Pending** (operational commitment) | Needs a monitored support inbox before launch (launch checklist E). |
 | Footer | "Payments are processed by Paddle.com, our Merchant of Record" | **Pending** | True once the Paddle seller account is approved. |
 | Privacy policy | "Our main database is in London" | **Backed** | Supabase project `mergeletter-staging` in `eu-west-2`; production must use the same region (launch checklist). |

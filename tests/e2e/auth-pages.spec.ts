@@ -98,7 +98,7 @@ test("password reset request gives the same answer for any email (LOG-40)", asyn
 
 test("email links need a button press, so link scanners can't use the token (LOG-41)", async ({ page }) => {
   const res = await page.goto("/auth/confirm?token_hash=abcdefghijkl&type=recovery");
-  expect(res!.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(res!.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
   await expect(page).toHaveURL(/\/auth\/confirm/); // nothing happened on GET

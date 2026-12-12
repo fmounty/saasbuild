@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Pressable } from "@/components/motion/Pressable";
+import { Turnstile } from "@/components/forms";
 import type { PolicyResult } from "@/lib/security/password-policy";
 import { signUp, type SignUpState } from "./actions";
 
@@ -129,9 +130,7 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
         <label htmlFor="marketing">Send me occasional product news. Unsubscribe any time. (Optional)</label>
       </div>
 
-      {turnstileSiteKey && (
-        <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-appearance="interaction-only" />
-      )}
+      <Turnstile siteKey={turnstileSiteKey} />
 
       <Pressable
         type="submit"

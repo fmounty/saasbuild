@@ -31,7 +31,8 @@ for (const path of PAGES) {
     const h = (await request.get(path)).headers();
     expect(h["strict-transport-security"]).toContain("max-age=63072000");
     expect(h["x-content-type-options"]).toBe("nosniff");
-    expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    // LOG-41: pages that can carry a one-time token in the URL send no referrer at all
+    expect(h["referrer-policy"]).toBe(path.startsWith("/auth/confirm") ? "no-referrer" : "strict-origin-when-cross-origin");
     expect(h["x-frame-options"]).toBe("DENY");
     expect(h["x-powered-by"]).toBeUndefined();
   });

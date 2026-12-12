@@ -27,6 +27,14 @@ describe("static security rules", () => {
   it("no role checks against user_metadata (SEC-32)", () => {
     expect(files.filter((f) => /user_metadata/.test(strip(readFileSync(f, "utf8"))))).toEqual([]);
   });
+  it("every /admin page and layout checks admin on the server (SEC-31)", () => {
+    const adminFiles = files.filter((f) => /^app\/admin\/.*(page|layout)\.tsx$/.test(f.replaceAll("\\", "/")));
+    expect(adminFiles.length).toBeGreaterThan(0);
+    expect(adminFiles.filter((f) => !readFileSync(f, "utf8").includes("requirePageAdmin("))).toEqual([]);
+  });
+  it("Turnstile tokens are never forwarded to Supabase (single verifier, SEC-21)", () => {
+    expect(files.filter((f) => /captchaToken\s*:/.test(strip(readFileSync(f, "utf8"))))).toEqual([]);
+  });
   it("every exported Server Action file either guards or is marked public (SEC-30)", () => {
     const actionFiles = files.filter((f) => /^\s*["']use server["']/.test(readFileSync(f, "utf8")));
     const unguarded = actionFiles.filter((f) => {

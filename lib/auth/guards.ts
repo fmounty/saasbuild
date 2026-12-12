@@ -24,8 +24,8 @@ export type Session = {
 export async function freshAssurance(supabase: Session["supabase"]) {
   const { data: s } = await supabase.auth.getSession();
   if (!s.session) return null;
-  const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(s.session.access_token);
-  return data;
+  const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(s.session.access_token);
+  return error ? null : data;
 }
 
 /** Validates the user with Supabase (LOG-03: getUser, never a bare cookie decode). */
@@ -35,9 +35,11 @@ export async function requireUser(opts: { allowAal1?: boolean } = {}): Promise<S
   if (error || !data.user) throw new AuthzError("unauthenticated");
 
   const aal = await freshAssurance(supabase);
-  const current = aal?.currentLevel === "aal2" ? "aal2" : "aal1";
+  // Fail CLOSED: if the server lookup fails we can't know whether 2FA is required (LOG-23).
+  if (!aal) throw new AuthzError("unauthenticated");
+  const current = aal.currentLevel === "aal2" ? "aal2" : "aal1";
   // LOG-23: if the user has a TOTP factor, they must have verified it this session.
-  if (!opts.allowAal1 && aal?.nextLevel === "aal2" && current !== "aal2") {
+  if (!opts.allowAal1 && aal.nextLevel === "aal2" && current !== "aal2") {
     throw new AuthzError("mfa_required");
   }
   return { userId: data.user.id, email: data.user.email, aal: current, supabase };

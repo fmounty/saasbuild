@@ -52,6 +52,7 @@ export async function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) response.headers.set(k, v);
   if (/^\/(login|signup|reset|auth)(\/|$)/.test(path)) response.headers.set("Cache-Control", "no-store"); // LOG-08
+  if (/^\/(auth\/confirm|reset\/update)(\/|$)/.test(path)) response.headers.set("Referrer-Policy", "no-referrer"); // LOG-41
   return response;
 }
 

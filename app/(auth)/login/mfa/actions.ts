@@ -31,11 +31,16 @@ export async function verifyTotp(_prev: FormState, formData: FormData): Promise<
   if (!rl.success) return busy(retryAfterSeconds(rl));
 
   const { data: factors } = await s.supabase.auth.mfa.listFactors();
-  const totp = factors?.totp?.[0];
-  if (!totp) redirect(safeNext(parsed.data.next));
+  const totps = factors?.totp ?? [];
+  if (totps.length === 0) redirect(safeNext(parsed.data.next));
 
-  const { error } = await s.supabase.auth.mfa.challengeAndVerify({ factorId: totp.id, code: parsed.data.code });
-  if (error) {
+  // LOG-30: a backup authenticator must work too, so try each verified factor.
+  let ok = false;
+  for (const f of totps) {
+    const { error } = await s.supabase.auth.mfa.challengeAndVerify({ factorId: f.id, code: parsed.data.code });
+    if (!error) { ok = true; break; }
+  }
+  if (!ok) {
     await audit("auth.mfa.failed", { actorId: s.userId });
     return fail("That code didn't work. Codes change every 30 seconds, so try the current one.", "code");
   }
