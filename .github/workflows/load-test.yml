@@ -52,7 +52,9 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://localhost:3100/ >/dev/null && break; sleep 1; done
       - name: Install k6
         run: |
-          curl -sSL https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-amd64.tar.gz | tar xz
+          curl -sSLo k6.tgz https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-amd64.tar.gz
+          echo "5a5ecf23529ccf93135bc7e5b0c1cd5126ecf5f2672e22eed1556a0ab74abb87  k6.tgz" | sha256sum -c - # SEC-60
+          tar xzf k6.tgz
           sudo mv k6-v2.4.0-linux-amd64/k6 /usr/local/bin/k6 && k6 version
       - name: "Scenario A: 100 sign-ups in the same second"
         continue-on-error: true

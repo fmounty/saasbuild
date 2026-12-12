@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to public, extensions;
-select plan(20);
+select plan(22);
 -- pgTAP keeps its state in temp tables owned by the caller; let the API roles write to them
 -- so assertions still record while we impersonate `authenticated` / `anon`.
 do $g$ declare x record; begin
@@ -31,6 +31,10 @@ select is((select count(*)::int from pg_tables where schemaname = 'public' and n
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
 select lives_ok($$ select public.create_workspace('Acme', 'acme') $$, 'A can create a workspace via RPC');
+select throws_ok($$ select public.create_workspace('Sneaky', 'privacy') $$, '23514', null,
+                 'reserved slug rejected by the database even via direct RPC');
+select throws_ok($$ select public.create_workspace('Sneaky', 'ADMIN') $$, '23514', null,
+                 'reserved slug check applies after lower-casing');
 select throws_ok($$ insert into public.workspaces (name, slug) values ('X', 'xx-direct') $$, '42501', null,
                  'direct insert into workspaces is denied');
 select throws_ok($$ insert into public.memberships (workspace_id, user_id, role)

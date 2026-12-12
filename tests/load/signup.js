@@ -30,8 +30,10 @@ function passphrase() {
 function signup(email, clientId) {
   const headers = { "Content-Type": "application/json" };
   if (clientId) {
+    const ts = String(Date.now());
     headers["x-loadtest-client"] = clientId;
-    headers["x-loadtest-sig"] = crypto.hmac("sha256", SECRET, clientId, "hex");
+    headers["x-loadtest-ts"] = ts;
+    headers["x-loadtest-sig"] = crypto.hmac("sha256", SECRET, `${clientId}.${ts}`, "hex");
   }
   // Cloudflare's documented dummy token, accepted by the always-pass test secret.
   const body = JSON.stringify({ email, password: passphrase(), terms: "on", "cf-turnstile-response": "XXXX.DUMMY.TOKEN.XXXX" });

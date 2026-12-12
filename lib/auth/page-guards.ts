@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
-import { requireAdmin, requireUser } from "./guards";
+import { requireAdmin, requireMembership, requireUser } from "./guards";
+import type { Role } from "./roles";
 import { AuthzError } from "./roles";
 
 /** Page versions of the guards: turn AuthzError into the right redirect instead of an error page. */
@@ -25,6 +26,15 @@ export async function requirePageUser(path: string, opts: { allowMissingMfa?: bo
 export async function requirePageAdmin(path: string) {
   try {
     return await requireAdmin();
+  } catch (e) {
+    handle(e, path);
+  }
+}
+
+/** SEC-34: membership checked server-side; non-members get a 404 (no existence leak). */
+export async function requirePageMembership(path: string, workspaceId: string, minRole: Role = "viewer") {
+  try {
+    return await requireMembership(workspaceId, minRole);
   } catch (e) {
     handle(e, path);
   }

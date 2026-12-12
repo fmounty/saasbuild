@@ -45,9 +45,15 @@ export type VisitorAuth = {
   mfa: { getAuthenticatorAssuranceLevel: SupabaseClient["auth"]["mfa"]["getAuthenticatorAssuranceLevel"] };
 };
 
+let warnedNoSecret = false;
+
 export async function createAuthClient(forwardedIp: string): Promise<VisitorAuth> {
   const cookieStore = await cookies();
-  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = env();
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, APP_ENV } = env();
+  if (!SUPABASE_SECRET_KEY && APP_ENV !== "local" && !warnedNoSecret) {
+    warnedNoSecret = true; // SEC-21: without the secret key, Supabase sees every visitor as our server's IP
+    console.warn("[supabase] SUPABASE_SECRET_KEY not set: visitor IPs are NOT forwarded to Supabase Auth");
+  }
   const client = createServerClient(SUPABASE_URL, SUPABASE_SECRET_KEY ?? SUPABASE_PUBLISHABLE_KEY, {
     cookies: {
       getAll: () => cookieStore.getAll(),

@@ -7,6 +7,8 @@ describe("Sentry scrubber (DAT-06)", () => {
     ["Authorization: Bearer abcdefgh12345678", "Authorization: Bearer [token]"],
     ["/auth/confirm?token_hash=abc123&type=recovery", "/auth/confirm?token_hash=[filtered]&type=recovery"],
     ["from 81.2.69.160", "from [ip]"],
+    ["v6 2001:db8::1 and fe80::1 and ::1 here", "v6 [ip] and [ip] and [ip] here"],
+    ["time 12:30 stays", "time 12:30 stays"],
     ["key sb_secret_N7UND0UgjKTVK-Uodkm0Hg", "key [supabase-key]"],
   ])("%s", (input, want) => expect(scrubString(input)).toBe(want));
 
