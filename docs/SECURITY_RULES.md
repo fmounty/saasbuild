@@ -61,9 +61,9 @@ If Redis is unreachable, auth endpoints **fail closed** (return 503) and other e
 | SEC-40 | Validate every input with Zod at the server boundary. Reject unknown keys. |
 | SEC-41 | Render user and AI markdown through one sanitiser (`rehype-sanitize`, strict schema): no raw HTML, `https:`/`mailto:` links only, `rel="noopener noreferrer nofollow"` on external links. |
 | SEC-42 | **Never** use `dangerouslySetInnerHTML` except inside the sanitiser component. Lint-enforced. |
-| SEC-43 | Nonce-based CSP: `default-src 'self'; script-src 'nonce-…' 'strict-dynamic'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, plus explicit allowances for Paddle checkout and Turnstile only. |
+| SEC-43 | Nonce-based CSP: `default-src 'self'; script-src 'nonce-…' 'strict-dynamic'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, plus explicit allowances for Paddle checkout, Turnstile, and this org's Sentry EU ingest host only. |
 | SEC-44 | Headers: `Strict-Transport-Security` (2 years, includeSubDomains, preload once stable), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` that denies camera/mic/geolocation. |
-| SEC-45 | CSRF: mutations only through Server Actions (Next.js checks Origin) or POST route handlers that verify `Origin` against an allow-list. `SameSite=Lax` cookies as a second layer. |
+| SEC-45 | CSRF: mutations only through Server Actions (Next.js checks Origin) or POST route handlers that verify `Origin` against an allow-list. `SameSite=Lax` cookies as a second layer. The JSON sign-up API (`/api/auth/signup`) accepts JSON only, refuses foreign `Origin`s, and returns 404 in production unless `ENABLE_SIGNUP_API=1`. |
 | SEC-46 | SSRF: the server fetches only allow-listed hosts (`api.github.com`, `api.anthropic.com`, Paddle, Resend, HIBP). No user-supplied URLs are fetched in v1. |
 | SEC-47 | SQL only through the Supabase client or parameterised SQL. No string-built SQL. Postgres functions set an explicit `search_path`. |
 | SEC-48 | Errors shown to users are generic. Detail goes to Sentry with PII scrubbed. |

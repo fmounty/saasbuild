@@ -11,7 +11,7 @@
 | Subscribers | changelog subscriber emails, consent records | Personal | Processor | Supabase London | Until unsubscribe + 30 days (consent record kept 3 years as evidence) |
 | Billing | plan, Paddle IDs, invoice links | Confidential | Controller (Paddle holds card data) | Supabase + Paddle | 6 years (UK tax records) |
 | Security logs | audit_log, rate-limit events, hashed IPs | Internal | Controller | Supabase / Upstash | 12 months (audit) / 24 hours (rate-limit keys) |
-| Error data | stack traces, release, route | Internal | Controller | Sentry (EU region if available on plan) | 90 days |
+| Error data | stack traces, release, route (scrubbed: no user, cookies, bodies, query strings, emails, tokens, IPs) | Internal | Controller | Sentry, **EU region (de.sentry.io)**, org `mergeletter` | 90 days |
 | GitHub tokens | installation access tokens | Secret | — | **Not stored** — minted per job | Lifetime ≤ 1 hour |
 | Card data | — | — | Paddle only | **Never touches our systems** | — |
 
@@ -51,7 +51,7 @@
 | Paddle | Payments, merchant of record | UK/US | Independent controller for payment data |
 | Anthropic | AI drafting | US | Check DPA + transfer terms at signup |
 | Resend | Email delivery | US/EU | Check DPA |
-| Sentry | Error monitoring | Choose EU data region if offered | Check DPA |
+| Sentry | Error monitoring | EU (Germany, `de.sentry.io`) | Accept Sentry DPA (EU region) |
 | Upstash | Rate-limit counters | Choose EU region | Check DPA |
 | Cloudflare | Turnstile bot checks | Global | Check DPA |
 | GitHub | Source of PR data (customer-authorised) | US | Customer's own relationship with GitHub |

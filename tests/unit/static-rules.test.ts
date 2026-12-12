@@ -35,6 +35,19 @@ describe("static security rules", () => {
   it("Turnstile tokens are never forwarded to Supabase (single verifier, SEC-21)", () => {
     expect(files.filter((f) => /captchaToken\s*:/.test(strip(readFileSync(f, "utf8"))))).toEqual([]);
   });
+  it("every route handler either guards or is marked public (SEC-30)", () => {
+    const routes = files.filter((f) => /(^|\/)route\.ts$/.test(f.replaceAll("\\", "/")));
+    const unguarded = routes.filter((f) => {
+      const src = readFileSync(f, "utf8");
+      return !/require(User|Membership|Admin)\(/.test(src) && !/\/\/ public:/.test(src);
+    });
+    expect(unguarded).toEqual([]);
+  });
+  it("the secret-key auth client never exposes auth.admin (SEC-02)", () => {
+    const src = strip(readFileSync("lib/supabase/server.ts", "utf8"));
+    expect(src).not.toMatch(/return\s+client\.auth\s*;/);
+    expect(src).not.toMatch(/admin\s*:/);
+  });
   it("every exported Server Action file either guards or is marked public (SEC-30)", () => {
     const actionFiles = files.filter((f) => /^\s*["']use server["']/.test(readFileSync(f, "utf8")));
     const unguarded = actionFiles.filter((f) => {

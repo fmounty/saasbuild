@@ -32,7 +32,7 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 ## 3. Sign-up
 
 1. Form: email, password, Terms + Privacy acknowledgement, optional marketing opt-in (unticked). See `legal/FORM_CONSENT.md`.
-2. Turnstile token → Server Action → rate limit (SEC-12) → Zod validation → password policy + HIBP → `auth.signUp` with the captcha token forwarded.
+2. Server Action (or the JSON API, staging only by default) → rate limits (per-IP first, then site-wide; SEC-12) → Zod validation → **Turnstile, password policy and HIBP run in parallel** (HIBP may be called even when Turnstile then fails; the k-anonymity request reveals nothing) → `auth.signUp` via the auth-only client (`Sb-Forwarded-For`). Turnstile is verified by us only.
 3. Email confirmation is **required** before the account can create a workspace.
 4. The response is identical whether or not the email already exists ("Check your inbox"). If it exists, that address gets a "someone tried to sign up with your email" message. This prevents account enumeration.
 
