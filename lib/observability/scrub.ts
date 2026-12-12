@@ -47,3 +47,33 @@ export function scrubEvent<E extends object>(event: E): E {
   }
   return e;
 }
+
+/**
+ * DAT-06 for traces: Sentry 11 streams spans and ignores beforeSendTransaction, so spans are scrubbed here.
+ * A span can't be dropped from this hook, so the shape is kept: the name is scrubbed, and attributes whose key
+ * names something sensitive are removed; the rest have their values scrubbed.
+ */
+const SENSITIVE_ATTR = /(cookie|authorization|password|secret|token|apikey|api_key|user\.(email|ip|name|id)|enduser\.|client\.address|client_ip|ip_address|url\.query|http\.query|query_string|forwarded|x-real-ip|turnstile|loadtest|request\.body|response\.body|db\.query\.parameter)/i;
+
+export function scrubAttributes<A extends Record<string, unknown> | undefined>(attrs: A): A {
+  if (!attrs || typeof attrs !== "object") return attrs;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(attrs)) {
+    const last = k.split(".").pop() ?? k;
+    if (SENSITIVE_ATTR.test(k) || DROP_KEYS.test(last)) continue;
+    out[k] = scrubValue(v);
+  }
+  return out as A;
+}
+
+export function scrubSpan<S extends { name?: unknown; attributes?: Record<string, unknown>; links?: unknown }>(span: S): S {
+  const links = Array.isArray(span.links)
+    ? span.links.map((l: { attributes?: Record<string, unknown> }) => ({ ...l, attributes: scrubAttributes(l.attributes) }))
+    : span.links;
+  return {
+    ...span,
+    name: typeof span.name === "string" ? scrubString(span.name) : span.name,
+    attributes: scrubAttributes(span.attributes),
+    links,
+  };
+}
