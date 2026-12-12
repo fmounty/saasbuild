@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to public, extensions;
-select plan(18);
+select plan(35);
 do $g$ declare x record; begin
   for x in select c.relname, c.relkind from pg_class c
            where c.relnamespace = pg_my_temp_schema() and c.relkind in ('r', 'S') loop
@@ -22,6 +22,8 @@ insert into auth.users (id, email, aud, role) values
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
 select public.create_workspace('Drafts Co', 'drafts-co');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+select public.create_workspace('Outsider Co', 'outsider-co');
 reset role;
 
 -- Service-role style setup: members, installation, repo, PR, two drafts
@@ -54,6 +56,40 @@ select is((select count(*)::int from public.github_installations), 0, 'outsider 
 select throws_ok($$ select public.approve_draft('00000000-0000-0000-0000-00000000d001') $$, '42501', null, 'outsider cannot approve');
 select throws_ok($$ select * from public.webhook_deliveries $$, '42501', null, 'webhook_deliveries is not readable by users');
 
+-- Write isolation (SEC-33): no user, member or not, can write GitHub data; only the service role can.
+select throws_ok($$ insert into public.github_installations (workspace_id, installation_id, account_login)
+                    select id, 5555, 'x' from public.workspaces where slug = 'outsider-co' $$, '42501', null, 'outsider cannot insert installations');
+select throws_ok($$ insert into public.repositories (workspace_id, installation_id, github_repo_id, full_name)
+                    select id, 4242, 1, 'x/y' from public.workspaces where slug = 'outsider-co' $$, '42501', null, 'outsider cannot insert repositories');
+select throws_ok($$ insert into public.pull_requests (workspace_id, repository_id, number, title, merged_at)
+                    select id, gen_random_uuid(), 1, 'x', now() from public.workspaces where slug = 'outsider-co' $$, '42501', null, 'outsider cannot insert pull requests');
+select throws_ok($$ insert into public.webhook_deliveries (delivery_id, source, event) values ('forged-delivery', 'github', 'push') $$,
+                 '42501', null, 'outsider cannot insert webhook deliveries');
+select throws_ok($$ update public.github_installations set account_login = 'pwned' $$, '42501', null, 'outsider cannot update installations');
+select throws_ok($$ update public.repositories set enabled = false $$, '42501', null, 'outsider cannot update repositories');
+select throws_ok($$ update public.pull_requests set title = 'pwned' $$, '42501', null, 'outsider cannot update pull requests');
+select throws_ok($$ delete from public.github_installations $$, '42501', null, 'outsider cannot delete installations');
+select throws_ok($$ delete from public.repositories $$, '42501', null, 'outsider cannot delete repositories');
+select throws_ok($$ delete from public.pull_requests $$, '42501', null, 'outsider cannot delete pull requests');
+select throws_ok($$ delete from public.drafts $$, '42501', null, 'outsider cannot delete drafts');
+update public.drafts set body_md = 'outsider edit';
+select throws_ok($$ select private.purge_webhook_deliveries() $$, '42501', null, 'users cannot call the retention purge');
+reset role;
+select is((select count(*)::int from public.drafts where body_md = 'outsider edit'), 0, 'outsider draft edit changed nothing (RLS)');
+
+-- Cross-workspace references are impossible (DAT-03/SEC-34): composite FKs pin children to their parent's workspace.
+select throws_ok($$ insert into public.repositories (workspace_id, installation_id, github_repo_id, full_name)
+                    select id, 4242, 100, 'steal/app' from public.workspaces where slug = 'outsider-co' $$,
+                 '23503', null, 'a repository cannot use another workspace''s installation');
+select throws_ok($$ insert into public.pull_requests (workspace_id, repository_id, number, title, merged_at)
+                    select w.id, r.id, 8, 'x', now() from public.workspaces w, public.repositories r where w.slug = 'outsider-co' $$,
+                 '23503', null, 'a pull request cannot point at another workspace''s repository');
+select throws_ok($$ update public.drafts set workspace_id = (select id from public.workspaces where slug = 'outsider-co')
+                    where id = '00000000-0000-0000-0000-00000000d002' $$,
+                 '23503', null, 'a draft cannot point at another workspace''s pull request');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+
 -- ---------- viewer ----------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000f1","role":"authenticated"}', true);
 select is((select count(*)::int from public.drafts), 2, 'viewer can read their workspace''s drafts');
@@ -63,6 +99,9 @@ update public.drafts set body_md = 'viewer edit' where id = '00000000-0000-0000-
 -- ---------- editor ----------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000e1","role":"authenticated"}', true);
 select is((select body_md from public.drafts where id = '00000000-0000-0000-0000-00000000d001'), 'Dark mode is here.', 'viewer edit was ignored (RLS)');
+select throws_ok($$ insert into public.repositories (workspace_id, installation_id, github_repo_id, full_name)
+                    select workspace_id, 4242, 2, 'x/z' from public.repositories limit 1 $$,
+                 '42501', null, 'even an editor cannot write repositories (service role only)');
 select throws_ok($$ update public.drafts set status = 'approved' where id = '00000000-0000-0000-0000-00000000d001' $$,
                  '42501', null, 'status cannot be changed directly, only via the RPC');
 select throws_ok($$ insert into public.drafts (workspace_id, pull_request_id, audience, body_md)

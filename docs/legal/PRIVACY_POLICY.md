@@ -16,7 +16,8 @@ Mergeletter is run by [LEGAL NAME] Ltd, registered in England and Wales (company
 | Information | Why | Lawful basis |
 |---|---|---|
 | Name, email, password (stored only as a secure hash), 2FA settings | To create and secure your account | Contract |
-| Workspace content: pull-request titles, descriptions, labels and file paths from repositories you connect; drafts and releases | To provide the service | Contract |
+| Workspace content: pull-request titles, descriptions, labels, links and file paths from repositories you connect; drafts and releases | To provide the service | Contract |
+| GitHub usernames of pull-request authors in repositories you connect (we act for your organisation here) | To show who made a change and credit them in release notes if you choose | Your organisation's instructions (we're its processor) |
 | Billing status (Paddle handles your card details; we never see them) | To provide paid plans | Contract; legal obligation (tax records) |
 | Security data: sign-in events, hashed IP addresses, device type | To protect accounts and prevent abuse | Legitimate interests (security) |
 | Error reports (no message content, scrubbed of personal data) | To fix faults | Legitimate interests |
@@ -33,7 +34,7 @@ Only with the service providers that run Mergeletter for us (listed at [/subproc
 Our main database is in London. Some providers process data outside the UK, mainly in the US. Where they do, we rely on UK adequacy regulations (including the UK Extension to the EU-US Data Privacy Framework) or the ICO's International Data Transfer Agreement/Addendum.
 
 ## How long we keep it
-Account and workspace data: while your account is open, plus 30 days after deletion. Billing records: 6 years (tax law). Security logs: 12 months. Error reports: 90 days. Subscriber consent records: 3 years after unsubscribing.
+Account and workspace data: while your account is open, plus 30 days after deletion. Billing records: 6 years (tax law). Security logs: 12 months. Webhook delivery records (no personal data): 30 days. Error reports: 90 days. Subscriber consent records: 3 years after unsubscribing.
 
 ## Your rights
 You can ask to access, correct, delete, restrict or port your data, and you can object to processing based on legitimate interests. You can export your workspace and delete your account from Settings. To use your rights, email [privacy@domain]. We'll reply within one month. You can complain to the ICO (ico.org.uk), but please contact us first so we can try to help.

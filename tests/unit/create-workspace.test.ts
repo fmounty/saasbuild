@@ -39,12 +39,13 @@ describe("createWorkspace", () => {
   });
   it("rate-limited attempts don't reach the database", async () => {
     s.limitOk = false;
-    expect((await run({ name: "Acme", slug: "acme" })).status).not.toBe("idle");
+    expect(await run({ name: "Acme", slug: "acme" })).toMatchObject({ status: "busy" });
     expect(s.rpcCalls).toBe(0);
   });
   it.each([
     [{ code: "23505" }, /already taken/],
-    [{ code: "23514" }, /reserved/],
+    [{ code: "23514", message: 'violates check constraint "workspaces_slug_not_reserved"' }, /reserved/],
+    [{ code: "23514", message: 'violates check constraint "workspaces_slug_check"' }, /lowercase letters/],
     [{ code: "P0001", message: "workspace limit reached" }, /up to 5/],
     [{ code: "XX000", message: "boom" }, /try again/],
   ])("maps database error %j", async (err, msg) => {

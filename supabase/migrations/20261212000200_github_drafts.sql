@@ -10,26 +10,31 @@ create table public.github_installations (
   workspace_id     uuid not null references public.workspaces (id) on delete cascade,
   installation_id  bigint not null unique,
   account_login    text not null check (char_length(account_login) <= 100),
-  created_at       timestamptz not null default now()
+  created_at       timestamptz not null default now(),
+  unique (installation_id, workspace_id)            -- target for the composite FK below (DAT-03)
 );
 create index github_installations_ws_idx on public.github_installations (workspace_id);
 
 create table public.repositories (
   id               uuid primary key default gen_random_uuid(),
   workspace_id     uuid not null references public.workspaces (id) on delete cascade,
-  installation_id  bigint not null references public.github_installations (installation_id) on delete cascade,
+  installation_id  bigint not null,
   github_repo_id   bigint not null,
   full_name        text not null check (char_length(full_name) <= 200),
   enabled          boolean not null default true,
   created_at       timestamptz not null default now(),
-  unique (workspace_id, github_repo_id)
+  unique (workspace_id, github_repo_id),
+  unique (id, workspace_id),
+  -- DAT-03/SEC-34: a repository can only use an installation that belongs to the SAME workspace.
+  foreign key (installation_id, workspace_id)
+    references public.github_installations (installation_id, workspace_id) on delete cascade
 );
 create index repositories_github_repo_idx on public.repositories (github_repo_id);
 
 create table public.pull_requests (
   id             uuid primary key default gen_random_uuid(),
   workspace_id   uuid not null references public.workspaces (id) on delete cascade,
-  repository_id  uuid not null references public.repositories (id) on delete cascade,
+  repository_id  uuid not null,
   number         integer not null check (number > 0),
   title          text not null check (char_length(title) <= 500),
   body           text check (char_length(body) <= 65536),
@@ -38,14 +43,16 @@ create table public.pull_requests (
   html_url       text check (html_url ~ '^https://github\.com/'),
   merged_at      timestamptz not null,
   created_at     timestamptz not null default now(),
-  unique (repository_id, number)
+  unique (repository_id, number),
+  unique (id, workspace_id),
+  foreign key (repository_id, workspace_id) references public.repositories (id, workspace_id) on delete cascade
 );
 create index pull_requests_ws_idx on public.pull_requests (workspace_id, merged_at desc);
 
 create table public.drafts (
   id               uuid primary key default gen_random_uuid(),
   workspace_id     uuid not null references public.workspaces (id) on delete cascade,
-  pull_request_id  uuid not null references public.pull_requests (id) on delete cascade,
+  pull_request_id  uuid not null,
   audience         public.draft_audience not null,
   body_md          text not null check (char_length(body_md) <= 10000),
   status           public.draft_status not null default 'draft',
@@ -54,12 +61,14 @@ create table public.drafts (
   updated_at       timestamptz not null default now(),
   created_at       timestamptz not null default now(),
   unique (pull_request_id, audience),
+  foreign key (pull_request_id, workspace_id) references public.pull_requests (id, workspace_id) on delete cascade,
   -- An approved draft always records who approved it and when (SEC-51).
   check ((status = 'approved') = (approved_by is not null and approved_at is not null))
 );
 create index drafts_ws_status_idx on public.drafts (workspace_id, status, created_at desc);
 
--- Webhook idempotency (SEC-20): one row per GitHub delivery id.
+-- Webhook idempotency (SEC-20): one row per successfully processed delivery. Retention: 30 days (DAT-04),
+-- purged by private.purge_webhook_deliveries() — scheduled with pg_cron in the launch checklist.
 create table public.webhook_deliveries (
   delivery_id  text primary key check (char_length(delivery_id) <= 100),
   source       text not null check (source in ('github', 'paddle')),
@@ -139,3 +148,11 @@ $$;
 
 revoke all on function public.approve_draft(uuid), public.discard_draft(uuid) from public, anon;
 grant execute on function public.approve_draft(uuid), public.discard_draft(uuid) to authenticated;
+
+-- DAT-04 retention for webhook_deliveries (holds no personal data, only ids and event names).
+create or replace function private.purge_webhook_deliveries()
+returns integer language sql security definer set search_path = '' as $$
+  with gone as (delete from public.webhook_deliveries where received_at < now() - interval '30 days' returning 1)
+  select count(*)::int from gone;
+$$;
+revoke all on function private.purge_webhook_deliveries() from public, anon, authenticated;

@@ -19,9 +19,9 @@ export function CreateWorkspaceForm() {
         <FormAlert />
         <Field label="Workspace name" name="name" required maxLength={80} autoComplete="organization"
           value={name} onChange={(e) => setName(e.target.value)} hint="Usually your company or product name." />
-        <Field label="Address" name="slug" required maxLength={40} spellCheck={false} autoCapitalize="none"
+        <Field label="Address" name="slug" required maxLength={40} autoComplete="off" spellCheck={false} autoCapitalize="none"
           value={shownSlug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value.toLowerCase()); }}
-          hint={<>Your public changelog will live at <span className="font-mono">/{shownSlug || "your-workspace"}/changelog</span></>} />
+          hint={<>Your workspace address: <span className="font-mono">/app/w/{shownSlug || "your-workspace"}</span></>} />
         <SubmitButton pending={pending} pendingText="Creating…">Create workspace</SubmitButton>
       </FormScope>
     </form>

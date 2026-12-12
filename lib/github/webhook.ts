@@ -17,7 +17,7 @@ const MergedPr = z.object({
     title: z.string().max(500),
     body: z.string().max(65536).nullable(),
     merged: z.literal(true),
-    merged_at: z.string(),
+    merged_at: z.iso.datetime({ offset: true }),
     html_url: z.string().regex(/^https:\/\/github\.com\//),
     user: z.object({ login: z.string().max(100) }).nullable(),
     labels: z.array(z.object({ name: z.string().max(100) })).max(100),

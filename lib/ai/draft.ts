@@ -30,7 +30,8 @@ const SYSTEM = [
 
 /** Neutralise anything that tries to close our delimiter, and cap size. */
 export function toPromptData(pr: PrInput): string {
-  const esc = (s: string) => s.replace(/<\/?pull_request>/gi, "[tag removed]");
+  // Any spelling of our delimiter (spaces, attributes, case, entity-free variants) is neutralised.
+  const esc = (s: string) => s.replace(/<\s*\/?\s*pull[\s_-]*request\b[^>]*>/gi, "[tag removed]");
   const parts = [
     `<pull_request>`,
     `title: ${esc(pr.title)}`,
@@ -49,6 +50,7 @@ export function sanitizeDraft(md: string): string {
     .replace(/<[^>]*>/g, "") // no HTML at all
     .replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, "") // no images
     .replace(/\[([^\]]*)\]\((?!https:\/\/)(?:[^()]|\([^()]*\))*\)/gi, "$1") // links: https only, else keep the text
+    .replace(/^[ \t]*\[[^\]]+\]:[ \t]*(?!https:\/\/)\S.*$/gim, "") // reference-style link definitions: https only
     .replace(/\b(javascript|data|vbscript):/gi, "")
     .trim();
 }

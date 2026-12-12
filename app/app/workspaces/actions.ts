@@ -31,7 +31,9 @@ export async function createWorkspace(_prev: FormState, formData: FormData): Pro
   if (error) {
     if (error.code === "23505") return fail("That address is already taken. Please choose another.", "slug");
     if (error.message?.includes("workspace limit")) return fail("You can own up to 5 workspaces.");
-    if (error.code === "23514") return fail("That address is reserved. Please choose another.", "slug");
+    if (error.code === "23514" && error.message?.includes("workspaces_slug_not_reserved"))
+      return fail("That address is reserved. Please choose another.", "slug");
+    if (error.code === "23514") return fail("Use 3–40 lowercase letters, numbers or hyphens.", "slug");
     console.error("[workspaces] create failed", error.code);
     return fail("Couldn't create the workspace. Please try again.");
   }

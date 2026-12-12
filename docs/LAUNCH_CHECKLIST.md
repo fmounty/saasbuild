@@ -57,3 +57,4 @@
 - [ ] Support email monitored. Privacy email (for data requests) monitored
 - [ ] Incident runbook printed or pinned
 - [ ] Status page (free tier) linked in the footer
+- [ ] Schedule `select private.purge_webhook_deliveries();` daily with pg_cron in the production Supabase project (DAT retention, PR #7)
