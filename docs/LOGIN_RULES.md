@@ -73,4 +73,4 @@ Client-side rules give instant feedback. The **server enforces the same rules**,
 - Paste and autofill are always allowed. Errors are announced (`aria-live="polite"`) and linked to their fields.
 
 ## 8. Tests that prove these rules (Phase 2)
-`auth.cookie.spec` (HttpOnly/Secure/SameSite flags; nothing in localStorage after login) · `auth.enumeration.spec` · `auth.ratelimit.spec` (6th login → 429) · `auth.mfa.spec` (aal1 can't reach /app; admin needs aal2) · `password-policy.test` (shared rules, HIBP mocked) · `reset.spec` (token single-use, expiry, sessions revoked).
+`auth.cookie.spec` (HttpOnly/Secure/SameSite flags; nothing in localStorage after login) · `auth.enumeration.spec` · `auth.ratelimit.spec` (6th login → "too many attempts") · `auth.mfa.spec` (aal1 can't reach /app; admin needs aal2) · `password-policy.test` (shared rules, HIBP mocked) · `reset.spec` (token single-use, expiry, sessions revoked).
