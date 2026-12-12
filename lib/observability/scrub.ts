@@ -12,6 +12,8 @@ const PATTERNS: [RegExp, string][] = [
   [/((?:^|[?&])(token_hash|token|code|access_token|refresh_token|next)=)[^&#\s]+/gi, "$1[filtered]"],
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[ip]"],
   [/\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){4,7}\b/gi, "[ip]"],
+  // compressed IPv6 (2001:db8::1, fe80::1, ::1)
+  [/(?<![\w:])(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![\w:])|(?<![\w:])::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![\w:])/gi, "[ip]"],
 ];
 
 export function scrubString(s: string): string {

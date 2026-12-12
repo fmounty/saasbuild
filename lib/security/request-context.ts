@@ -43,10 +43,13 @@ export async function loadTestClientId(): Promise<string | null> {
   const h = await headers();
   const id = h.get("x-loadtest-client");
   const sig = h.get("x-loadtest-sig");
+  const ts = Number(h.get("x-loadtest-ts"));
   if (!id || !sig || !/^[a-z0-9-]{1,64}$/.test(id)) return null;
+  // Signatures expire after an hour, so a leaked header pair stops working (SEC-11).
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 3_600_000) return null;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(LOADTEST_BYPASS_SECRET),
     { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   const sigBytes = Uint8Array.from(sig.match(/.{2}/g) ?? [], (x) => Number.parseInt(x, 16));
-  const ok = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(id));
+  const ok = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(`${id}.${ts}`));
   return ok ? `loadtest:${id}` : null;
 }
