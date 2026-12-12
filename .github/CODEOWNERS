@@ -1,0 +1,7 @@
+# SEC-73: security-sensitive paths need the founder's review
+/lib/auth/            @fmounty
+/lib/security/        @fmounty
+/lib/supabase/        @fmounty
+/supabase/migrations/ @fmounty
+/proxy.ts             @fmounty
+/.github/             @fmounty
