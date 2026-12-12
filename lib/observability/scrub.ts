@@ -56,15 +56,25 @@ export function scrubEvent<E extends object>(event: E): E {
  * - every other string, and the span name, loses its whole query string and fragment, then is pattern-scrubbed
  * - if scrubbing throws, a stripped-down span is returned (Sentry would otherwise send the original: fail closed)
  */
-const SENSITIVE_ATTR = /(cookie|authorization|password|secret|token|apikey|api_key|^user\.|\.user\.|^enduser\.|client\.address|client_ip|ip_address|url\.query|http\.query|query_string|forwarded|x-real-ip|turnstile|loadtest|request\.body|response\.body|db\.statement|db\.query\.(text|parameter)|gen_ai\.(prompt|completion|input|output|request\.messages|response\.(text|messages)|system_instructions|tool\.(input|output|call))|messages)/i;
+const SENSITIVE_ATTR = /(cookie|authorization|password|secret|token(?!s\b)|apikey|api_key|^user\.|\.user\.|^enduser\.|client\.address|client_ip|ip_address|url\.query|http\.query|query_string|forwarded|x-real-ip|turnstile|loadtest|request\.body|response\.body|db\.statement|db\.query\.(text|parameter)|gen_ai\.(prompt|completion|input|output|request\.messages|response\.(text|messages)|system_instructions|tool\.(input|output|call))|messages)/i;
 
 /** Remove whole query strings and fragments from URLs/paths in free text (keeps the path for debugging). */
 export function stripQuery(s: string): string {
   return s.replace(/\?[^\s#"']*/g, "?[filtered]").replace(/#[^\s"']+/g, "");
 }
 
-const scrubAttrValue = (v: unknown): unknown =>
-  typeof v === "string" ? scrubString(stripQuery(v)) : Array.isArray(v) ? v.map(scrubAttrValue) : scrubValue(v);
+/** Strings anywhere in an attribute value (plain, arrays, or AttributeObjects like { value, unit }) are stripped too. */
+const scrubAttrValue = (v: unknown, depth = 0): unknown => {
+  if (depth > 6) return "[truncated]"; // fail closed
+  if (typeof v === "string") return scrubString(stripQuery(v));
+  if (Array.isArray(v)) return v.map((x) => scrubAttrValue(x, depth + 1));
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) if (!DROP_KEYS.test(k)) out[k] = scrubAttrValue(x, depth + 1);
+    return out;
+  }
+  return v;
+};
 
 export function scrubAttributes<A extends Record<string, unknown> | undefined>(attrs: A): A {
   if (!attrs || typeof attrs !== "object") return attrs;

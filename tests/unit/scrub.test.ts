@@ -66,6 +66,10 @@ describe("Sentry span scrubber (DAT-06, streamed traces)", () => {
       "gen_ai.response.text": "Dark mode is here",
       "gen_ai.request.model": "claude-haiku-5-5",
       "note": "contact jo%40example.com",
+      "sentry.segment.name": "GET /unsubscribe?name=Jo%20Bloggs&list=7",
+      "custom.page": { value: "/s/acme?subscriber=Jo+Bloggs", unit: "" },
+      "custom.list": ["/a?x=1", { value: "/b?y=2" }],
+      "gen_ai.usage.input_tokens": 812,
       "http.route": "/auth/confirm",
       "http.response.status_code": 200,
       "db.statement": "select * from profiles where email = 'jo@example.com'",
@@ -85,6 +89,10 @@ describe("Sentry span scrubber (DAT-06, streamed traces)", () => {
     expect(out.attributes["http.target"]).toBe("/reset/update?[filtered]");
     expect(out.attributes["note"]).toBe("contact [email]");
     expect(out.attributes["gen_ai.request.model"]).toBe("claude-haiku-5-5");
+    expect(out.attributes["sentry.segment.name"]).toBe("GET /unsubscribe?[filtered]");
+    expect(out.attributes["custom.page"]).toEqual({ value: "/s/acme?[filtered]", unit: "" }); // AttributeObject
+    expect(out.attributes["custom.list"]).toEqual(["/a?[filtered]", { value: "/b?[filtered]" }]);
+    expect(out.attributes["gen_ai.usage.input_tokens"]).toBe(812); // cost metric kept (SEC-52)
     expect(out.attributes["http.route"]).toBe("/auth/confirm");
     expect(out.attributes["http.response.status_code"]).toBe(200);
   });
