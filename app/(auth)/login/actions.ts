@@ -11,6 +11,7 @@ import { safeNext } from "@/lib/auth/redirect";
 import { atLeast } from "@/lib/auth/timing";
 import { busy, fail, type FormState } from "@/lib/auth/form-state";
 import { audit } from "@/lib/audit";
+import { freshAssurance } from "@/lib/auth/guards";
 
 const GENERIC = "Email or password is incorrect."; // LOG-21: one message for every failure
 const CAPTCHA_AFTER_FAILURES = 3; // LOG-22
@@ -18,7 +19,7 @@ const email = z.email().max(254).transform((e) => e.trim().toLowerCase());
 
 /** After any successful first factor: go to the TOTP step if the account has one (LOG-23). */
 async function finishSignIn(supabase: Awaited<ReturnType<typeof createClient>>, next: string, userId?: string) {
-  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const aal = await freshAssurance(supabase);
   await audit("auth.sign_in.first_factor", { actorId: userId });
   if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
     redirect(`/login/mfa?next=${encodeURIComponent(next)}`);
