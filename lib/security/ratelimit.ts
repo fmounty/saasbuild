@@ -32,6 +32,8 @@ export const LIMITS = {
   "app:user": { limit: 120, window: "1 m", failClosed: false }, // SEC-16
   "sensitive:user": { limit: 10, window: "1 h", failClosed: true }, // SEC-16: password change, 2FA changes, new recovery codes
   "subscribe:ip": { limit: 5, window: "1 h", failClosed: true }, // SEC-19
+  "webhook:github": { limit: 1000, window: "1 m", failClosed: false }, // SEC-20
+  "ai:workspace": { limit: 10, window: "1 m", failClosed: true }, // SEC-17
 } as const satisfies Record<string, Spec>;
 
 export type LimitName = keyof typeof LIMITS;
