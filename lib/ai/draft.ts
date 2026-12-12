@@ -35,7 +35,7 @@ const SYSTEM = [
 /** Neutralise anything that tries to close our delimiter, and cap size. */
 export function toPromptData(pr: PrInput): string {
   // Any spelling of our delimiter (spaces, attributes, case, entity-free variants) is neutralised.
-  const esc = (s: string) => s.replace(/<\s*\/?\s*pull[\s_-]*request\b[^>]*>?/gi, "[tag removed]");
+  const esc = (s: string) => s.replace(/<\s*\/?\s*pull[\s_-]*request\b\s*>?/gi, "[tag removed]");
   const parts = [
     `<pull_request>`,
     `title: ${esc(pr.title)}`,
@@ -50,7 +50,7 @@ export function toPromptData(pr: PrInput): string {
 
 /**
  * Sanitise model output by walking the Markdown syntax tree (not regexes, which nested brackets defeat):
- * no raw HTML, no images, links and link references only to https URLs (otherwise just their text),
+ * no raw HTML, no images (alt text kept), links and link references only to https/mailto URLs (otherwise just their text),
  * no link definitions left behind. The UI also renders through SafeMarkdown; this matters for the email path.
  */
 export function sanitizeDraft(md: string): string {
@@ -59,11 +59,20 @@ export function sanitizeDraft(md: string): string {
   visitAll(tree, (n) => {
     if (n.type === "definition") defs.set(String(n.identifier).toLowerCase(), String(n.url ?? ""));
   });
-  const httpsOnly = (u: string) => /^https:\/\//i.test(u.trim());
+  const httpsOnly = (u: string) => /^(https:\/\/|mailto:)/i.test(u.trim()); // SEC-41: https and mailto only
   const clean = (node: Parent): void => {
     const out: Node[] = [];
     for (const child of node.children ?? []) {
-      if (child.type === "html" || child.type === "image" || child.type === "imageReference" || child.type === "definition") continue;
+      if (child.type === "html" || child.type === "definition") continue;
+      if (child.type === "text" && typeof child.value === "string") {
+        out.push(...defuseAutolinks(child.value)); // bare http:// and www. would be auto-linked on render (GFM)
+        continue;
+      }
+      if (child.type === "image" || child.type === "imageReference") {
+        // A11Y: keep the alt text as plain text, so a linked image never leaves an empty link behind.
+        if (typeof child.alt === "string" && child.alt.trim()) out.push({ type: "text", value: child.alt } as Node);
+        continue;
+      }
       if (child.type === "link" && !httpsOnly(String(child.url ?? ""))) {
         clean(child as Parent);
         out.push(...((child as Parent).children ?? []));
@@ -72,17 +81,32 @@ export function sanitizeDraft(md: string): string {
       if (child.type === "linkReference") {
         const url = defs.get(String(child.identifier).toLowerCase()) ?? "";
         clean(child as Parent);
-        if (httpsOnly(url)) out.push({ type: "link", url, children: (child as Parent).children } as Node);
+        if (httpsOnly(url) && (child as Parent).children?.length) out.push({ type: "link", url, children: (child as Parent).children } as Node);
         else out.push(...((child as Parent).children ?? []));
         continue;
       }
       if ("children" in child) clean(child as Parent);
+      if (child.type === "link" && !(child as Parent).children?.length) continue; // no empty links (A11Y-15/16)
       out.push(child);
     }
     node.children = out;
   };
   clean(tree);
   return unified().use(remarkGfm).use(remarkStringify).stringify(tree as never).trim();
+}
+
+/** Split text so non-https bare URLs become inline code (never auto-linked); everything else stays text. */
+const BARE_INSECURE_URL = /(?<!https:\/\/)\b(?:http:\/\/|ftp:\/\/|www\.)[^\s<>()]*/gi;
+function defuseAutolinks(value: string): Node[] {
+  const out: Node[] = [];
+  let last = 0;
+  for (const m of value.matchAll(BARE_INSECURE_URL)) {
+    if (m.index! > last) out.push({ type: "text", value: value.slice(last, m.index) });
+    out.push({ type: "inlineCode", value: m[0] });
+    last = m.index! + m[0].length;
+  }
+  if (last < value.length) out.push({ type: "text", value: value.slice(last) });
+  return out;
 }
 
 type Node = { type: string; url?: string; identifier?: string; children?: Node[]; [k: string]: unknown };

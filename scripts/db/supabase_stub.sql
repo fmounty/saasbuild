@@ -26,8 +26,13 @@ create function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
 $$;
 grant execute on function auth.jwt() to anon, authenticated, service_role;
+-- Mirrors the real table's NOT NULL columns so tests that insert factors work on both.
 create table auth.mfa_factors (
-  id uuid primary key default gen_random_uuid(),
+  id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
-  status text not null
+  friendly_name text,
+  factor_type text not null,
+  status text not null,
+  created_at timestamptz not null,
+  updated_at timestamptz not null
 );
